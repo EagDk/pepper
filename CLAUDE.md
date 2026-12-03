@@ -97,8 +97,23 @@ Ports **549xx** (API 54921, DB 54922, Studio 54923, Mailpit 54924), edge inspect
 Apex stacks use 543xx–548xx and 8083/8087/8088. All objects are prefixed `wfs_` so the schema can
 move into a shared project.
 
-No cloud project exists yet. It needs its own: not the Apex Console's (private data, must never
-take public signups), and not apex-forge (its host stopped resolving in Oct 2026).
+## Cloud Supabase: the Apex Console's project
+
+By the owner's decision (2026-12-03) the app uses the Apex Console's project (`yiiftj…`), the
+same one `apex/app/.env.local` and `EagDk/.env.local` point at. `web/.env.local` is copied from
+`apex/app/.env.local`; there, `SUPABASE_SERVICE_ROLE_KEY` holds the *publishable* key, so the
+server key is its `SUPABASE_SECRET_KEY` (`sb_secret_…`). What that project means here:
+
+- **Sign-in never creates a user** (`shouldCreateUser: false`). The console's tables are
+  `for all to authenticated using (true)`: any account on that project can read the console's
+  private data, so this app must not be a way to make one.
+- **Migrations go in by hand** through the dashboard's SQL editor, as the console's do (its
+  `CLAUDE.md` explains why; pastes above ~25k characters have failed there). Never `supabase
+  link`, `db push` or `db reset` against it. Check the result over REST with the secret key:
+  `PGRST205` means a table is missing.
+- Everything here is prefixed `wfs_` and touches nothing else: no default privileges, schema
+  grants or extensions. Keep it that way.
+- apex-forge (`jctx…`) is not an option: its host stopped resolving in Oct 2026.
 
 ## Conventions
 - Dates: Europe/Copenhagen.

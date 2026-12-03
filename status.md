@@ -14,12 +14,32 @@ restock targets per spec (Moonkin / Tank), an enchant check, the roster, and a r
 Every page needs sign-in.
 
 **Current phase:** 🟡 INITIALIZING
-**Current focus:** everything is built and tested offline, the SQL included (PGlite). Next: the
-in-game probe, then a live run against a local Supabase.
+**Current focus:** Pepper works in the real client and its file goes through agent, server
+schema and database cleanly (offline). The env points at the Apex Console's Supabase project;
+next is applying the two migrations there by hand, then the first live sign-in and sync.
 
 ---
 
-## Recent changes (2026-12-03, third session)
+## Recent changes (2026-12-03, fourth session)
+
+- **Pepper ran in the real client** (`/pepper probe` with bank and mailbox open). Forever build
+  1.60.1 (71139), interface 16001, region US, realm names empty, realm id 0 (the GUID carries
+  6931). Every API Pepper relies on exists; bank tabs are `CharacterBankTab_1..9` (48 slots in
+  tab 1); enchants come through as ids and as tooltip text. Officer notes are not visible at the
+  owner's rank, so none are saved.
+- **The real file, end to end, offline:** the agent reads it with no warnings (3 characters: the
+  level-60 Druid main with 18 equipped, 4 enchanted, 56 in bags, 83 in the bank; a bank alt with
+  59 in the bank; a level-14 alt; the 660-member roster with 626 last-online times; 322 item
+  names) into one 152 KB upload, which the server's zod schema accepts. Stored twice in PGlite
+  with the real migrations, the second pass changes nothing.
+- **Supabase: the Apex Console's project**, by the owner's decision. `web/.env.local` and
+  `sync-agent/.env` are filled (gitignored); the keys work and the `wfs_` tables are not there
+  yet. Sign-in now never creates a user (that project lets any account read the console's
+  data), checked against the project: an unknown address gets `otp_disabled` and nothing is
+  sent. Root `CLAUDE.md` has a *Cloud Supabase* section on how migrations go in there.
+- Web gate: 54 tests, typecheck, lint, build pass (run from `D:\`, see `web/CLAUDE.md`).
+
+## Earlier (2026-12-03, third session)
 
 - **Sign-in required everywhere.** The proxy sends signed-out visitors to `/login` and remembers
   the page (through a cookie, since Supabase only redirects to exact URLs); every page checks
@@ -67,12 +87,13 @@ in-game probe, then a live run against a local Supabase.
 
 ## Not yet verified
 
-- **Pepper has not run in the real client since the rename.** `/pepper probe` (bank and mailbox
-  open) then `/reload` will show which assumed APIs Forever really has.
-- The pages have not run against a live database: Docker was not running. The SQL is tested in
-  PGlite; PostgREST behaviour (upsert, views, paging) is not. `types/database.types.ts` is still
-  hand-written; regenerate with `npm run gen:types`.
-- The Wowhead base URL (`web/lib/wowhead.ts`, Classic) is unverified for Forever's items.
+- The pages have not run against a live database: the migrations are not applied anywhere yet.
+  The SQL is tested in PGlite; PostgREST behaviour (upsert, views, paging) is not.
+  `types/database.types.ts` is still hand-written.
+- The magic link needs this site's `/auth/callback` in the console project's redirect URLs; the
+  console itself signs in with a password, so it may not be there.
+- The Wowhead base URL (`web/lib/wowhead.ts`, Classic) is unverified for Forever's items, and
+  some of them have ids above 200000 (e.g. 226804, 249428) that may be Forever's own.
 
 ---
 
@@ -84,11 +105,10 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
 
 ## Backlog (in priority order)
 
-- [ ] In game: `/pepper probe` with the bank and a mailbox open, `/reload`, read `PepperDB.probe`
-- [ ] `npm run db:start`, `npm run test:db`, `npm run gen:types`; sign in locally and sync a real character
+- [ ] Apply the two `wfs_` migrations to the console project (SQL editor), check over REST
+- [ ] Sign in locally, make a sync token, `npm run sync:once` with the real file
 - [ ] Raid planner, later: a read-only view for raiders (no officer notes), and the server's own
       clock from Pepper so raid times can show "server time"
-- [ ] Create a Supabase project for it (its own), apply the migration, set auth redirect URLs
 - [ ] Create the Amplify app on `amplify.yml` (appRoot `web`), set the four env vars
 - [ ] Run the agent at Windows login (Task Scheduler or a tray app)
 
@@ -99,3 +119,4 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
 - [x] Project scaffolded (2026-12-03)
 - [x] Pepper and contract v1: inventory, enchants, roster, stockpile and restock (2026-12-03)
 - [x] Sign-in required on every page; raid planner (2026-12-03)
+- [x] Probe in the real client; the real file verified offline end to end (2026-12-03)

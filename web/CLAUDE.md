@@ -17,6 +17,8 @@ All from `web/`:
 
 ```bash
 npm run typecheck && npm run lint && npm test && npm run build   # the gate
+# Windows: run it from D:\…, not d:\…. With a lower-case drive letter vitest loads itself twice
+# and every suite fails with "Cannot read properties of undefined (reading 'config')".
 npm run dev
 npm run db:start && npm run db:status   # local Supabase; put the keys in .env.local
 npm run gen:types                       # after a migration
@@ -58,6 +60,9 @@ types/database.types.ts     hand-written to match the migration until gen:types 
   redirects signed-out visitors to `/login?next=…` (only `/login` and `/auth/*` are public;
   `/api` is outside the proxy), and every page calls `requireUser()` itself. Server actions
   check `getUser()` themselves: they are public endpoints.
+- Sign-in never creates a user (`shouldCreateUser: false`), and an unknown address gets the
+  same "link sent" answer as a known one. The Supabase project is the Apex Console's, where any
+  account can read the console's data (root `CLAUDE.md`, *Cloud Supabase*).
 - `next` travels from the login form to `/auth/callback` in a short-lived cookie, not in the
   emailed link: Supabase only redirects to exact allow-listed URLs. `safeNext()` keeps it
   on-site.
