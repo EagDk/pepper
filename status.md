@@ -15,12 +15,19 @@ Every page needs sign-in.
 
 **Current phase:** 🟡 INITIALIZING
 **Current focus:** Pepper works in the real client and its file goes through agent, server
-schema and database cleanly (offline). The env points at apex-forge, which is paused: next is
-restoring it, applying the migrations, then the first live sign-in and sync.
+schema and database cleanly, and now live: apex-forge has the tables and the first real
+upload is stored. Next: sign in, mark the main and bank alt, set restock targets, plan a raid.
 
 ---
 
 ## Recent changes (2026-12-03, fourth session)
+
+- **Live on apex-forge.** Restored by the owner (Postgres 17.6, eu-west-1). Both migrations
+  applied over the session pooler, one transaction each; `rls.sql` passes against the real
+  Supabase and rolls back; the API sees all 13 `wfs_` objects and refuses the anonymous key.
+- **First real sync:** a sync token for the owner (stored as a hash; the plain token is only in
+  `sync-agent/.env`), then `npm run sync:once`: 3 characters and the 660-member roster stored
+  (15 parts). Run again: 0 stored, 15 unchanged.
 
 - **Pepper ran in the real client** (`/pepper probe` with bank and mailbox open). Forever build
   1.60.1 (71139), interface 16001, region US, realm names empty, realm id 0 (the GUID carries
@@ -94,9 +101,10 @@ restoring it, applying the migrations, then the first live sign-in and sync.
 
 ## Not yet verified
 
-- The pages have not run against a live database: the migrations are not applied anywhere yet.
-  The SQL is tested in PGlite; PostgREST behaviour (upsert, views, paging) is not.
-  `types/database.types.ts` is still hand-written.
+- The pages have not been looked at against the live database by anyone but the owner: the
+  restock upsert, the stockpile view through PostgREST, paging past 1000 rows and the raid
+  planner's writes. `types/database.types.ts` is still hand-written (`supabase gen types` needs
+  a CLI login to the eag account).
 - The Wowhead base URL (`web/lib/wowhead.ts`, Classic) is unverified for Forever's items, and
   some of them have ids above 200000 (e.g. 226804, 249428) that may be Forever's own.
 
@@ -110,8 +118,7 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
 
 ## Backlog (in priority order)
 
-- [ ] Restore apex-forge, apply the two `wfs_` migrations, check over REST
-- [ ] Sign in locally, make a sync token, `npm run sync:once` with the real file
+- [ ] Sign in, mark Main and Bank alt, try restock targets and a raid against the live data
 - [ ] Raid planner, later: a read-only view for raiders (no officer notes), and the server's own
       clock from Pepper so raid times can show "server time"
 - [ ] Create the Amplify app on `amplify.yml` (appRoot `web`), set the four env vars
@@ -125,3 +132,4 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
 - [x] Pepper and contract v1: inventory, enchants, roster, stockpile and restock (2026-12-03)
 - [x] Sign-in required on every page; raid planner (2026-12-03)
 - [x] Probe in the real client; the real file verified offline end to end (2026-12-03)
+- [x] Live on apex-forge: migrations applied, `rls.sql` passes there, first real sync (2026-12-03)

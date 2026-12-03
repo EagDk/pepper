@@ -103,14 +103,19 @@ The app uses **apex-forge** (`jctxuzupjjujdwtuqtvs`), the Apex project shared by
 (light-env, Enroute), each with its own prefix: here `wfs_`. Decided 2026-12-03. The URL, keys
 and database password are in `forge/.forge/profile.env`; `web/.env.local` is copied from it.
 
-- **Accounts are shared** with the other apps on that project. Anyone with an apex-forge account
-  can sign in here and sees only their own rows (RLS on every table). Sign-in is email +
-  password (`signInWithPassword`); this app has no sign-up of its own, so add your account in
-  the dashboard (Authentication → Add user) if it isn't there.
-- **Migrations go in by hand**, not through a GitHub integration: over a direct Postgres
-  connection with the forge profile's `SUPABASE_DB_PASSWORD`, or the dashboard's SQL editor.
-  Never `db reset` against it. Check the result over REST with the secret key: `PGRST205` means
-  a table is missing.
+- **Accounts are shared** with the other apps on that project (light-env has 2 tables there).
+  Anyone with an apex-forge account can sign in here and sees only their own rows (RLS on every
+  table). Sign-in is email + password (`signInWithPassword`); this app has no sign-up of its
+  own, so add an account in the dashboard (Authentication → Add user) if it isn't there.
+- **Migrations go in by hand**, not through a GitHub integration: over Postgres with the forge
+  profile's `SUPABASE_DB_PASSWORD`, or the dashboard's SQL editor. The direct host
+  (`db.<ref>.supabase.co`) is IPv6-only, which this PC lacks: use the session pooler,
+  `aws-0-eu-west-1.pooler.supabase.com:5432`, user `postgres.jctxuzupjjujdwtuqtvs`. One
+  transaction per migration. Never `db reset` against it. Check the result over REST with the
+  secret key (`PGRST205` means a table is missing), and run `supabase/tests/rls.sql` there: it
+  rolls itself back.
+- Applied there so far: `20261203100000_wfs_init`, `20261203120000_wfs_raid_planner`
+  (2026-12-03). Add each new one to this line when it goes in.
 - Everything here is prefixed `wfs_` and touches nothing else: no default privileges, schema
   grants or extensions. Keep it that way; other apps live in the same schema.
 - A free-plan project pauses after about a week without activity; then its host stops
