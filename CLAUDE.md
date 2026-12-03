@@ -4,13 +4,17 @@ Solo monorepo bridging WoW ("WoW Forever") `SavedVariables` data to a Next.js Ap
 
 **Archetype:** Satellite (Apex) · **Status:** 🟡 INITIALIZING (see `status.md`)
 
+The addon is **Pepper**. It saves characters, gear and enchants, bags, bank, mail and the guild
+roster. The website turns that into a stockpile with restock targets per spec (Moonkin / Tank),
+an enchant check, and the guild roster; a raid planner comes next.
+
 ## Repo Layout
 - `addon/` — WoW Lua addon source (linked into WoW `Interface/AddOns/`).
 - `sync-agent/` — Local file watcher that parses `SavedVariables/*.lua` into JSON and POSTs to `/api/ingest`.
 - `web/` — Next.js App Router app deployed to AWS (`@supabase/ssr` + Postgres RLS).
 - `scripts/` — Helper scripts (linking addon, local dev/sync utilities).
 
-Also at the root: `supabase/` (migrations, `config.jsonc`, RLS tests) and `amplify.yml`.
+Also at the root: `supabase/` (migrations, `config.jsonc`, SQL tests) and `amplify.yml`.
 Each subproject has its own `CLAUDE.md`; read it before working there.
 
 ## Core Architecture Rules
@@ -19,6 +23,9 @@ Each subproject has its own `CLAUDE.md`; read it before working there.
 - Always design ingest payloads to be idempotent/deduplicated so re-reading a `SavedVariables` file does not duplicate records.
 - In `web/`, use `@supabase/ssr` cookie handling (`getAll`/`setAll`) and validate users on the server with `supabase.auth.getUser()` (never trust `getSession()` for auth gates).
 - Keep Supabase tables behind Row-Level Security (RLS) scoped to the authenticated user.
+- **Guild data is read-only.** The guild runs Guild-Muster. Pepper reads the roster and never
+  changes guild state, requests roster updates, or sends addon/chat messages (`addon/CLAUDE.md`
+  lists the forbidden calls; the addon tests trap them).
 
 ## Verification & Workflow
 - Before finishing any change in `web/`, run typecheck, lint, and build commands from `web/` and fix any errors.
@@ -26,11 +33,21 @@ Each subproject has its own `CLAUDE.md`; read it before working there.
 - For changes touching more than ~3 files or schema/API contracts, propose a short plan before editing code.
 - Never run destructive database or git commands without explicit confirmation.
 
+### Never without the user's explicit go-ahead
+
+- git: `reset --hard`, `push --force`, `clean -fd`, `branch -D`, `checkout -- .`, `rebase`, any
+  history rewrite, creating or pushing to a remote.
+- Supabase: `db reset`, `db push`, `link`, or `migration repair` against anything but the local
+  stack; `drop` or `truncate` in a migration; editing a migration that has been applied anywhere
+  but locally (add a new one instead).
+- The game folder: deleting or rewriting anything under `WTF/` (SavedVariables are the player's
+  data, and the game rewrites them on logout).
+
 ## Commands
 
 ```bash
 # web/
-npm run dev | build | lint | typecheck | test
+npm run dev | build | lint | typecheck | test   # test includes the SQL tests (PGlite, no Docker)
 npm run db:start | db:stop | db:status | db:reset   # local Supabase (needs Docker)
 npm run gen:types                                   # types/database.types.ts from the local DB
 npm run test:db                                     # supabase/tests/rls.sql against the local DB
@@ -45,23 +62,32 @@ python addon/tests/run.py                  # Lua 5.1 via lupa (python -m pip ins
 python addon/tests/run.py --write-fixture  # after changing what the addon saves
 
 # scripts/
-./scripts/link-addon.ps1   # junction addon/WowForeverSync into Interface/AddOns
+./scripts/link-addon.ps1   # junction addon/Pepper into Interface/AddOns
 ```
 
-## The ingest contract
+In game: `/pepper` shows what is saved, `/pepper probe` records which client APIs exist (into
+SavedVariables, read after `/reload`).
 
-Three places describe the same data. Change them together:
+## The ingest contract (v1)
+
+Four places describe the same data. Change them together:
 
 | Where | What |
 |---|---|
-| `addon/WowForeverSync/Core.lua` | `WowForeverSyncDB` layout, `SCHEMA` |
-| `sync-agent/src/payload.ts` | reads that layout (`ADDON_SCHEMA`), builds the payload (`INGEST_VERSION`) |
-| `web/lib/ingest/schema.ts` | the authority: zod schema `/api/ingest` enforces |
+| `addon/Pepper/Core.lua` | `PepperDB` layout (comment at the top), `PepperDB.schema` |
+| `sync-agent/src/payload.ts` | reads that layout (`ADDON_SCHEMA`), builds payloads (`INGEST_VERSION`), limits |
+| `web/lib/ingest/schema.ts` | **the authority**: the zod schema `/api/ingest` enforces |
+| `supabase/migrations/…_wfs_init.sql` | `wfs_ingest()`, which stores a validated payload |
 
-`web/lib/ingest/contract.test.ts` runs the agent's parser and payload builder on the addon's own
-output (`sync-agent/test/fixtures/addon-output.lua`, written by `addon/tests/run.py`) and checks
-the server accepts it unchanged. Idempotency rests on `(user, realm, name, capturedAt)`, unique
-in `wfs_snapshots`.
+- Characters are keyed by the player **GUID**: Forever's realm names are empty. `world` is the
+  realm, or the ruleset standing in for it ("PvE", "Hardcore"…).
+- Every section (info, equipped, bags, bank, mail) and every roster carries its own
+  `capturedAt` (server time, seconds). `wfs_ingest()` replaces a stored one only with a newer
+  one: re-sending a file changes nothing, and an older file never overwrites a newer one.
+- `web/lib/ingest/contract.test.ts` runs the agent on the addon's own output
+  (`sync-agent/test/fixtures/addon-output.lua`, written by `addon/tests/run.py`) and checks the
+  server accepts it unchanged; `web/lib/ingest/database.test.ts` stores it with `wfs_ingest()`
+  in PGlite and runs `supabase/tests/rls.sql`.
 
 ## Local Supabase
 

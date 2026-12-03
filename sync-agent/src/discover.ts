@@ -1,8 +1,8 @@
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 
-/** The file the addon's SavedVariables end up in, one per WoW account. */
-export const SAVED_VARIABLES_FILE = 'WowForeverSync.lua'
+/** The file Pepper's SavedVariables end up in, one per WoW account. */
+export const SAVED_VARIABLES_FILE = 'Pepper.lua'
 
 export interface AccountFolder {
   /** The account folder's name under WTF/Account. */

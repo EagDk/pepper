@@ -15,7 +15,7 @@ function setup(files: Record<string, Uint8Array | null>, uploads: UploadResult[]
     readFile: async (file) => files[file] ?? null,
     upload: vi.fn(async (payload: IngestPayload): Promise<UploadResult> => {
       sent.push(payload)
-      return uploads.shift() ?? { ok: true, received: payload.snapshots.length, stored: payload.snapshots.length, duplicates: 0 }
+      return uploads.shift() ?? { ok: true, summary: { sectionsStored: 1, sectionsUnchanged: 0, rostersStored: payload.guilds.length, rostersUnchanged: 0 } }
     }),
     log: (message) => logs.push(message),
     agent: 'test',
@@ -26,7 +26,7 @@ function setup(files: Record<string, Uint8Array | null>, uploads: UploadResult[]
 describe('Syncer', () => {
   it('uploads a file and then skips it while it is unchanged', async () => {
     const { syncer, sent } = setup({ f: fixture })
-    expect(await syncer.syncFile('f')).toEqual({ kind: 'uploaded', snapshots: 2, stored: 2 })
+    expect(await syncer.syncFile('f')).toMatchObject({ kind: 'uploaded', characters: 2, rosters: 1 })
     expect(await syncer.syncFile('f')).toEqual({ kind: 'unchanged' })
     expect(sent).toHaveLength(1)
     expect(sent[0]!.v).toBe(1)
@@ -35,7 +35,7 @@ describe('Syncer', () => {
   it('uploads again when the file changes', async () => {
     const { syncer, sent, files } = setup({ f: fixture })
     await syncer.syncFile('f')
-    files.f = Buffer.from(fixture.toString('utf8').replace('1796281805', '1796290000'))
+    files.f = Buffer.from(fixture.toString('utf8').replace('1796281805', '1796299999'))
     expect((await syncer.syncFile('f')).kind).toBe('uploaded')
     expect(sent).toHaveLength(2)
   })
@@ -69,11 +69,11 @@ describe('Syncer', () => {
     expect(sent).toHaveLength(2)
   })
 
-  it('does not upload a file without snapshots', async () => {
-    const { syncer, sent, logs } = setup({ f: Buffer.from('WowForeverSyncDB = { schema = 1 }') })
+  it('does not upload a file with nothing saved yet', async () => {
+    const { syncer, sent, logs } = setup({ f: Buffer.from('PepperDB = { schema = 1, characters = {}, guilds = {} }') })
     expect(await syncer.syncFile('f')).toEqual({ kind: 'empty' })
     expect(sent).toHaveLength(0)
-    expect(logs.join('\n')).toMatch(/no character snapshots yet/)
+    expect(logs.join('\n')).toMatch(/nothing saved yet/)
   })
 
   it('survives a read error', async () => {
@@ -82,7 +82,7 @@ describe('Syncer', () => {
       readFile: async () => {
         throw new Error('EBUSY')
       },
-      upload: async () => ({ ok: true, received: 0, stored: 0, duplicates: 0 }),
+      upload: async () => ({ ok: true, summary: { sectionsStored: 0, sectionsUnchanged: 0, rostersStored: 0, rostersUnchanged: 0 } }),
       log: () => {},
       agent: 'test',
     })

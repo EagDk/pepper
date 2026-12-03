@@ -1,15 +1,16 @@
-import { ingestPayloadSchema, MAX_BODY_BYTES, toSnapshotRows } from '@/lib/ingest/schema'
+import { ingestPayloadSchema, ingestResultSchema, MAX_BODY_BYTES } from '@/lib/ingest/schema'
 import { bearerToken, hashToken, isWellFormedToken } from '@/lib/ingest/token'
 import { createServiceClient } from '@/lib/supabase/service'
 
 // POST /api/ingest — the sync agent's only endpoint.
 //
 // Auth is an ingest token (Authorization: Bearer wfs_…), not a session: the agent runs
-// outside the browser. The token resolves to a user with the service-role client, and every
-// row written carries that user's id.
+// outside the browser. The token resolves to a user with the service-role client; then
+// wfs_ingest() stores the payload for that user, in one transaction.
 //
-// Idempotent: a snapshot is unique on (user, realm, name, captured_at), and duplicates are
-// skipped, so re-sending an unchanged SavedVariables file stores nothing new.
+// Idempotent: every section, roster and info block carries its capture time, and the database
+// replaces a stored one only with a newer one. Re-sending an unchanged SavedVariables file
+// stores nothing, and an older file never overwrites a newer one.
 
 function reply(status: number, body: Record<string, unknown>) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -63,18 +64,18 @@ export async function POST(request: Request) {
     return reply(400, { error: 'The payload does not match the ingest contract.', issues })
   }
 
-  const rows = toSnapshotRows(tokenRow.user_id, parsed.data.snapshots)
-  let stored = 0
-  if (rows.length > 0) {
-    const { data: inserted, error: insertError } = await supabase
-      .from('wfs_snapshots')
-      .upsert(rows, { onConflict: 'user_id,realm,name,captured_at', ignoreDuplicates: true })
-      .select('id')
-    if (insertError) {
-      console.error('[ingest] insert failed', insertError.message)
-      return reply(500, { error: 'Could not store the snapshots.' })
-    }
-    stored = inserted?.length ?? 0
+  const { data: stored, error: ingestError } = await supabase.rpc('wfs_ingest', {
+    p_user_id: tokenRow.user_id,
+    p_payload: parsed.data,
+  })
+  if (ingestError) {
+    console.error('[ingest] wfs_ingest failed', ingestError.message)
+    return reply(500, { error: 'Could not store the upload.' })
+  }
+  const result = ingestResultSchema.safeParse(stored)
+  if (!result.success) {
+    console.error('[ingest] wfs_ingest returned an unexpected shape')
+    return reply(500, { error: 'Could not store the upload.' })
   }
 
   const { error: touchError } = await supabase
@@ -83,9 +84,5 @@ export async function POST(request: Request) {
     .eq('id', tokenRow.id)
   if (touchError) console.error('[ingest] could not update last_used_at', touchError.message)
 
-  return reply(200, {
-    received: parsed.data.snapshots.length,
-    stored,
-    duplicates: parsed.data.snapshots.length - stored,
-  })
+  return reply(200, result.data)
 }

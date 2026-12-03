@@ -1,5 +1,6 @@
--- RLS checks for Wow Forever Sync. Runs inside one transaction and rolls back.
---   npm --prefix web run test:db      (needs `supabase start`)
+-- RLS and grant checks for Wow Forever Sync. Runs inside one transaction and rolls back.
+--   npm --prefix web run test:db      against the local stack (needs `supabase start`)
+--   npm --prefix web test             in PGlite, through web/lib/ingest/database.test.ts
 -- Any failed check raises, so psql exits non-zero (ON_ERROR_STOP).
 
 begin;
@@ -10,50 +11,126 @@ values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-00000000000b', 'b@example.test', 'authenticated', 'authenticated');
 
--- What the ingest route does with the service role: one capture for each user, then the same
--- capture again (re-reading an unchanged SavedVariables file).
-insert into public.wfs_snapshots (user_id, realm, name, captured_at, data) values
-  ('00000000-0000-0000-0000-00000000000a', 'Realm', 'Alice', to_timestamp(1000), '{"level": 10}'),
-  ('00000000-0000-0000-0000-00000000000a', 'Realm', 'Alice', to_timestamp(2000), '{"level": 11}'),
-  ('00000000-0000-0000-0000-00000000000b', 'Realm', 'Bob',   to_timestamp(1000), '{"level": 20}');
-
-insert into public.wfs_snapshots (user_id, realm, name, captured_at, data)
-values ('00000000-0000-0000-0000-00000000000a', 'Realm', 'Alice', to_timestamp(2000), '{"level": 11}')
-on conflict on constraint wfs_snapshots_unique_capture do nothing;
-
+-- wfs_ingest takes the user id as an argument: only the service role may run it. (It also runs
+-- with the caller's rights, so a leaked grant would still meet the table grants; check both.)
 do $$ begin
-  if (select count(*) from public.wfs_snapshots) <> 3 then
-    raise exception 'idempotency: a repeated capture was stored twice';
+  if has_function_privilege('authenticated', 'public.wfs_ingest(uuid, jsonb)', 'execute')
+     or has_function_privilege('anon', 'public.wfs_ingest(uuid, jsonb)', 'execute') then
+    raise exception 'grants: only the service role may execute wfs_ingest';
+  end if;
+  if not has_function_privilege('service_role', 'public.wfs_ingest(uuid, jsonb)', 'execute') then
+    raise exception 'grants: the service role must be able to execute wfs_ingest';
   end if;
 end $$;
 
--- Act as user A.
+-- What /api/ingest does once the token resolves: store a payload as the service role.
+set local role service_role;
+
+select public.wfs_ingest('00000000-0000-0000-0000-00000000000a', $json${
+  "v": 1,
+  "characters": [{
+    "guid": "Player-1-0000000A", "name": "Alice Moon", "world": "PvE",
+    "info": { "capturedAt": 1796281805, "class": "DRUID", "level": 60, "money": 100 },
+    "equipped": { "capturedAt": 1796281805, "items": [{ "slot": 5, "id": 16897, "ench": 1891 }] },
+    "bags": { "capturedAt": 1796281805, "items": [{ "id": 13444, "count": 5 }] }
+  }],
+  "guilds": [{
+    "world": "PvE", "guild": "DGG", "capturedAt": 1796281805,
+    "members": [{ "name": "Alice Moon", "online": true, "officerNote": "officers only" }]
+  }],
+  "items": [{ "id": 13444, "name": "Major Mana Potion", "quality": 1, "classId": 0 }]
+}$json$::jsonb);
+
+select public.wfs_ingest('00000000-0000-0000-0000-00000000000b', $json${
+  "v": 1,
+  "characters": [{
+    "guid": "Player-1-0000000B", "name": "Bob Stone", "world": "PvE",
+    "bags": { "capturedAt": 1796281805, "items": [{ "id": 13444, "count": 7 }] }
+  }],
+  "guilds": [],
+  "items": []
+}$json$::jsonb);
+
+reset role;
+
+-- ── User A ───────────────────────────────────────────────────────────────────
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
 
 do $$ begin
-  if (select count(*) from public.wfs_snapshots) <> 2 then
-    raise exception 'RLS: user A should see exactly their own 2 snapshots';
-  end if;
   if (select count(*) from public.wfs_characters) <> 1 then
-    raise exception 'view: user A should see one character';
+    raise exception 'RLS: user A should see exactly their own character';
   end if;
-  if (select (data->>'level')::int from public.wfs_characters where name = 'Alice') <> 11 then
-    raise exception 'view: wfs_characters should hold the newest capture';
+  if (select count(*) from public.wfs_inventory_items) <> 2 then
+    raise exception 'RLS: user A should see their own 2 inventory rows';
+  end if;
+  if (select total from public.wfs_stockpile where item_id = 13444) <> 5 then
+    raise exception 'view: user A''s stockpile should count only their own potions';
+  end if;
+  if (select count(*) from public.wfs_guild_members) <> 1 then
+    raise exception 'RLS: user A should see their own roster';
   end if;
 end $$;
 
--- A cannot write snapshots directly.
+-- A labels their character; the stockpile follows.
+update public.wfs_characters set role = 'main' where guid = 'Player-1-0000000A';
+do $$ begin
+  if (select on_main from public.wfs_stockpile where item_id = 13444) <> 5 then
+    raise exception 'view: the stockpile should count a main''s items as on_main';
+  end if;
+end $$;
+
+-- ... but cannot rewrite what the game reported.
 do $$ begin
   begin
-    insert into public.wfs_snapshots (user_id, realm, name, captured_at, data)
-    values ('00000000-0000-0000-0000-00000000000a', 'Realm', 'Forged', now(), '{}');
-    raise exception 'RLS: authenticated users must not insert snapshots';
+    update public.wfs_characters set name = 'Forged' where guid = 'Player-1-0000000A';
+    raise exception 'grants: a character''s name must not be updatable';
   exception when insufficient_privilege then null;
   end;
 end $$;
 
--- A can create a token for themselves (user_id defaults to auth.uid()) ...
+-- A cannot write game data directly, nor call the ingest function.
+do $$ begin
+  begin
+    insert into public.wfs_characters (user_id, guid, name, world)
+    values ('00000000-0000-0000-0000-00000000000a', 'Player-1-1', 'Forged', 'PvE');
+    raise exception 'grants: authenticated users must not insert characters';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.wfs_ingest('00000000-0000-0000-0000-00000000000b', '{"v":1}'::jsonb);
+    raise exception 'grants: authenticated users must not call wfs_ingest';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.wfs_inventory_items;
+    raise exception 'grants: authenticated users must not delete inventory rows';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- Restock targets: A's own, and only A's.
+insert into public.wfs_restock_targets (item_id, role, target) values (13444, 'moonkin', 20);
+update public.wfs_restock_targets set target = 30 where item_id = 13444;
+-- The website's upsert, as PostgREST runs it.
+insert into public.wfs_restock_targets (item_id, role, target, note) values (13444, 'moonkin', 40, 'raid night')
+on conflict (user_id, item_id, role) do update set
+  item_id = excluded.item_id, role = excluded.role, target = excluded.target, note = excluded.note;
+do $$ begin
+  if (select target from public.wfs_restock_targets where item_id = 13444 and role = 'moonkin') <> 40 then
+    raise exception 'restock: the upsert should change the existing target';
+  end if;
+end $$;
+do $$ begin
+  begin
+    insert into public.wfs_restock_targets (user_id, item_id, role, target)
+    values ('00000000-0000-0000-0000-00000000000b', 13444, 'tank', 5);
+    raise exception 'RLS: a user must not create restock targets for someone else';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- Tokens: A can create one for themselves (user_id defaults to auth.uid()) ...
 insert into public.wfs_ingest_tokens (label, token_hash, token_prefix)
 values ('desktop', repeat('a', 64), 'wfs_abcd');
 
@@ -77,24 +154,62 @@ do $$ begin
   end;
 end $$;
 
--- Act as user B: sees nothing of A's.
+-- ── User B: sees nothing of A's ──────────────────────────────────────────────
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}', true);
 do $$ begin
   if (select count(*) from public.wfs_ingest_tokens) <> 0 then
     raise exception 'RLS: user B can see user A''s tokens';
   end if;
-  if exists (select 1 from public.wfs_characters where name = 'Alice') then
+  if exists (select 1 from public.wfs_characters where guid = 'Player-1-0000000A') then
     raise exception 'RLS: user B can see user A''s characters';
+  end if;
+  if (select total from public.wfs_stockpile where item_id = 13444) <> 7 then
+    raise exception 'RLS: user B''s stockpile should hold only their own 7 potions';
+  end if;
+  if exists (select 1 from public.wfs_guild_members) or exists (select 1 from public.wfs_guild_rosters) then
+    raise exception 'RLS: user B can see user A''s guild roster (and its officer notes)';
+  end if;
+  if exists (select 1 from public.wfs_items) or exists (select 1 from public.wfs_restock_targets) then
+    raise exception 'RLS: user B can see user A''s items or restock targets';
   end if;
 end $$;
 
--- Anonymous: nothing at all.
+-- B's update of A's role matches no row.
+update public.wfs_characters set role = 'bank_alt' where guid = 'Player-1-0000000A';
+
+-- ── User A forgets their character: everything stored for it goes ────────────
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
+do $$ begin
+  if (select role from public.wfs_characters where guid = 'Player-1-0000000A') <> 'main' then
+    raise exception 'RLS: user B changed user A''s character';
+  end if;
+end $$;
+delete from public.wfs_characters where guid = 'Player-1-0000000A';
+do $$ begin
+  if exists (select 1 from public.wfs_inventory_items)
+     or exists (select 1 from public.wfs_inventory_sections)
+     or exists (select 1 from public.wfs_character_history) then
+    raise exception 'cascade: deleting a character should delete its inventory and history';
+  end if;
+end $$;
+
+-- ── Anonymous: nothing at all ────────────────────────────────────────────────
 reset role;
 set local role anon;
 do $$ begin
   begin
-    perform 1 from public.wfs_snapshots limit 1;
-    raise exception 'grants: anon must not read snapshots';
+    perform 1 from public.wfs_characters limit 1;
+    raise exception 'grants: anon must not read characters';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.wfs_stockpile limit 1;
+    raise exception 'grants: anon must not read the stockpile';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.wfs_ingest('00000000-0000-0000-0000-00000000000a', '{"v":1}'::jsonb);
+    raise exception 'grants: anon must not call wfs_ingest';
   exception when insufficient_privilege then null;
   end;
 end $$;

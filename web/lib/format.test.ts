@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatMoney, formatToken } from './format'
+import { formatCount, formatHoursAgo, formatMoney, formatToken } from './format'
 
 describe('formatMoney', () => {
   it('shows gold, silver and copper', () => {
@@ -26,5 +26,23 @@ describe('formatToken', () => {
   })
   it('splits camel case', () => {
     expect(formatToken('NightElf')).toBe('Night Elf')
+  })
+})
+
+describe('formatHoursAgo', () => {
+  it('reads like the guild roster', () => {
+    expect(formatHoursAgo(0)).toBe('within the hour')
+    expect(formatHoursAgo(5)).toBe('5 h ago')
+    expect(formatHoursAgo(53)).toBe('2 d ago')
+    expect(formatHoursAgo(24 * 30 * 4)).toBe('4 mo ago')
+    expect(formatHoursAgo(24 * 365 * 2)).toBe('2 y ago')
+    expect(formatHoursAgo(undefined)).toBe('—')
+  })
+})
+
+describe('formatCount', () => {
+  it('separates thousands and dashes zero', () => {
+    expect(formatCount(1234)).toBe('1,234')
+    expect(formatCount(0)).toBe('—')
   })
 })

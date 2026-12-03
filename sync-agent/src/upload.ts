@@ -1,7 +1,15 @@
 import type { IngestPayload } from './payload.js'
 
+/** What the server did with one upload. Sections and rosters only replace older ones. */
+export interface IngestSummary {
+  sectionsStored: number
+  sectionsUnchanged: number
+  rostersStored: number
+  rostersUnchanged: number
+}
+
 export type UploadResult =
-  | { ok: true; received: number; stored: number; duplicates: number }
+  | { ok: true; summary: IngestSummary }
   | { ok: false; status?: number; error: string; retryable: boolean }
 
 export interface UploadOptions {
@@ -59,11 +67,16 @@ async function once(doFetch: typeof fetch, options: UploadOptions, body: string)
   }
 
   if (response.ok) {
+    const count = (group: unknown, key: string) =>
+      Number((group as Record<string, unknown> | undefined)?.[key] ?? 0) || 0
     return {
       ok: true,
-      received: Number(json.received ?? 0),
-      stored: Number(json.stored ?? 0),
-      duplicates: Number(json.duplicates ?? 0),
+      summary: {
+        sectionsStored: count(json.sections, 'stored'),
+        sectionsUnchanged: count(json.sections, 'unchanged'),
+        rostersStored: count(json.rosters, 'stored'),
+        rostersUnchanged: count(json.rosters, 'unchanged'),
+      },
     }
   }
   const message = typeof json.error === 'string' ? json.error : response.statusText || 'request failed'

@@ -1,20 +1,44 @@
 import type { LuaValue } from './lua.js'
 
-// The agent's half of the ingest contract. The server's half, which is the authority, is
-// web/lib/ingest/schema.ts. Change both together, and bump INGEST_VERSION for anything an
-// older server would read differently.
-//
-// The limits below repeat the server's, so the agent drops a bad field here (with a warning)
-// instead of having the whole upload refused there.
+// The agent's half of the ingest contract (v1.0). The server's half, which is the authority,
+// is web/lib/ingest/schema.ts; web/lib/ingest/contract.test.ts checks the two agree on the
+// addon's own output. The limits below repeat the server's, so a bad value is dropped here
+// with a warning instead of the whole upload being refused there.
 
 export const INGEST_VERSION = 1
-export const MAX_SNAPSHOTS_PER_REQUEST = 500
-/** The SavedVariables global the addon writes. */
-export const ADDON_GLOBAL = 'WowForeverSyncDB'
-/** The addon's data layout this agent understands (WowForeverSyncDB.schema). */
+/** The SavedVariables global Pepper writes, and the layout this agent reads (PepperDB.schema). */
+export const ADDON_GLOBAL = 'PepperDB'
 export const ADDON_SCHEMA = 1
+/** Keep each request well under the server's 2 MB limit. */
+export const MAX_PAYLOAD_BYTES = 900_000
+/** At most this many of each per request; the server's caps are at least these. */
+export const MAX_PER_REQUEST = { characters: 200, guilds: 50, items: 20_000 } as const
 
-export interface SnapshotData {
+export const LIMITS = {
+  items: 2000,
+  members: 2000,
+  itemInfos: 20000,
+} as const
+
+export const RULESETS = ['normal', 'pvp', 'rp', 'rppvp', 'hardcore'] as const
+
+export interface ItemEntry {
+  id: number
+  count: number
+  ench?: number
+  suffix?: number
+}
+
+export interface EquippedEntry {
+  slot: number
+  id: number
+  ench?: number
+  suffix?: number
+  enchText?: string
+}
+
+export interface Info {
+  capturedAt: number
   class?: string
   race?: string
   faction?: string
@@ -24,39 +48,82 @@ export interface SnapshotData {
   zone?: string
   guild?: string
   guildRank?: string
-  /** Item id by inventory slot ("1"–"19"). */
-  equipment?: Record<string, number>
 }
 
-export interface Snapshot {
-  realm: string
-  name: string
-  /** Epoch seconds. */
+export interface Section<T> {
   capturedAt: number
-  data: SnapshotData
+  items: T[]
+}
+
+export interface CharacterPayload {
+  guid: string
+  name: string
+  world: string
+  ruleset?: (typeof RULESETS)[number]
+  region?: string
+  info?: Info
+  equipped?: Section<EquippedEntry>
+  bags?: Section<ItemEntry>
+  bank?: Section<ItemEntry>
+  mail?: Section<ItemEntry> & { money?: number }
+}
+
+export interface Member {
+  name: string
+  guid?: string
+  rank?: string
+  rankIndex?: number
+  level?: number
+  class?: string
+  zone?: string
+  note?: string
+  officerNote?: string
+  online: boolean
+  lastOnlineHours?: number
+}
+
+export interface GuildPayload {
+  world: string
+  guild: string
+  region?: string
+  capturedAt: number
+  capturedBy?: string
+  includesOffline?: boolean
+  members: Member[]
+}
+
+export interface ItemInfo {
+  id: number
+  name: string
+  quality?: number
+  classId?: number
+  subclassId?: number
 }
 
 export interface IngestPayload {
   v: typeof INGEST_VERSION
   agent: string
-  snapshots: Snapshot[]
+  characters: CharacterPayload[]
+  guilds: GuildPayload[]
+  items: ItemInfo[]
 }
 
 export interface Extracted {
-  snapshots: Snapshot[]
+  characters: CharacterPayload[]
+  guilds: GuildPayload[]
+  items: ItemInfo[]
   warnings: string[]
 }
 
-const MIN_EPOCH = 1_000_000_000
-const MAX_EPOCH = 4_102_444_800
+// ── Reading Lua values safely ────────────────────────────────────────────────
 
 type LuaObject = { [key: string]: LuaValue }
 
 const isObject = (value: LuaValue | undefined): value is LuaObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isInt = (value: unknown, min: number, max: number): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+const int = (value: LuaValue | undefined, min: number, max: number): number | undefined =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined
 
 function text(value: LuaValue | undefined, max: number): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -64,95 +131,265 @@ function text(value: LuaValue | undefined, max: number): string | undefined {
   return trimmed.length >= 1 && trimmed.length <= max ? trimmed : undefined
 }
 
-/**
- * Equipment as the addon saves it: item ids keyed by slot. A character with slots 1..n all
- * filled comes out of the Lua parser as an array, so both shapes are accepted.
- */
-function equipment(value: LuaValue | undefined): Record<string, number> | undefined {
-  let pairs: Array<[string, LuaValue]>
-  if (Array.isArray(value)) pairs = value.map((item, index) => [String(index + 1), item])
-  else if (isObject(value)) pairs = Object.entries(value)
-  else return undefined
-
-  const result: Record<string, number> = {}
-  for (const [slot, item] of pairs) {
-    if (/^(?:[1-9]|1[0-9])$/.test(slot) && isInt(item, 1, Number.MAX_SAFE_INTEGER)) {
-      result[slot] = item
-    }
-  }
-  return Object.keys(result).length > 0 ? result : undefined
+/** A Lua list. An empty Lua table parses as {}, which is an empty list here. */
+function list(value: LuaValue | undefined): LuaValue[] | undefined {
+  if (Array.isArray(value)) return value
+  if (isObject(value) && Object.keys(value).length === 0) return []
+  return undefined
 }
 
-function snapshotData(entry: LuaObject): SnapshotData {
-  const data: SnapshotData = {}
-  const set = <K extends keyof SnapshotData>(key: K, value: SnapshotData[K] | undefined) => {
-    if (value !== undefined) data[key] = value
-  }
-  set('class', text(entry.class, 32))
-  set('race', text(entry.race, 32))
-  set('faction', text(entry.faction, 32))
-  set('level', isInt(entry.level, 1, 200) ? entry.level : undefined)
-  set('money', isInt(entry.money, 0, 1e13) ? entry.money : undefined)
-  set('zone', text(entry.zone, 128))
-  set('guild', text(entry.guild, 64))
-  set('guildRank', text(entry.guildRank, 64))
-  set('equipment', equipment(entry.equipment))
-  return data
+const MIN_EPOCH = 1_000_000_000
+const MAX_EPOCH = 4_102_444_800
+const epoch = (value: LuaValue | undefined) => int(value, MIN_EPOCH, MAX_EPOCH)
+const INT32 = 2_147_483_647
+const itemId = (value: LuaValue | undefined) => int(value, 1, INT32)
+/** Enchant and suffix ids: non-zero, and suffixes can be negative. */
+const modifier = (value: LuaValue | undefined) => {
+  const n = int(value, -INT32, INT32)
+  return n === 0 ? undefined : n
 }
 
-/** The snapshots in a parsed SavedVariables file. Bad entries are skipped with a warning. */
-export function extractSnapshots(globals: Record<string, LuaValue>): Extracted {
-  const warnings: string[] = []
-  const snapshots: Snapshot[] = []
+/** Copy defined values only, so payloads hold no `undefined` keys. */
+function compact<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
+}
 
-  const db = globals[ADDON_GLOBAL]
-  if (db === undefined) return { snapshots, warnings: [`${ADDON_GLOBAL} is not in this file`] }
-  if (!isObject(db)) return { snapshots, warnings: [`${ADDON_GLOBAL} is not a table`] }
-  if (db.schema !== ADDON_SCHEMA) {
-    return {
-      snapshots,
-      warnings: [
-        `${ADDON_GLOBAL}.schema is ${JSON.stringify(db.schema ?? null)}, this agent reads ${ADDON_SCHEMA}: update the agent or the addon`,
-      ],
-    }
-  }
+// ── Sections ─────────────────────────────────────────────────────────────────
 
-  const characters = db.characters
-  if (characters === undefined) return { snapshots, warnings }
-  if (!isObject(characters)) return { snapshots, warnings: [`${ADDON_GLOBAL}.characters is not a table`] }
-
-  for (const [realmKey, byName] of Object.entries(characters)) {
-    const realm = text(realmKey, 64)
-    if (!realm || !isObject(byName)) {
-      warnings.push(`skipped realm ${JSON.stringify(realmKey)}: not a valid realm entry`)
+function itemEntries(value: LuaValue | undefined, where: string, warnings: string[]): ItemEntry[] | undefined {
+  const raw = list(value)
+  if (!raw) return undefined
+  const items: ItemEntry[] = []
+  let dropped = 0
+  for (const entry of raw.slice(0, LIMITS.items)) {
+    const id = isObject(entry) ? itemId(entry.id) : undefined
+    const count = isObject(entry) ? int(entry.count, 1, 1_000_000) : undefined
+    if (!isObject(entry) || id === undefined || count === undefined) {
+      dropped++
       continue
     }
-    for (const [nameKey, entry] of Object.entries(byName)) {
-      const name = text(nameKey, 32)
-      const where = `${realmKey}/${nameKey}`
-      if (!name || !isObject(entry)) {
-        warnings.push(`skipped ${where}: not a valid character entry`)
-        continue
-      }
-      if (!isInt(entry.capturedAt, MIN_EPOCH, MAX_EPOCH)) {
-        warnings.push(`skipped ${where}: capturedAt is missing or not epoch seconds`)
-        continue
-      }
-      snapshots.push({ realm, name, capturedAt: entry.capturedAt, data: snapshotData(entry) })
+    items.push(compact({ id, count, ench: modifier(entry.ench), suffix: modifier(entry.suffix) }))
+  }
+  if (raw.length > LIMITS.items) dropped += raw.length - LIMITS.items
+  if (dropped > 0) warnings.push(`${where}: dropped ${dropped} item(s) that were not valid`)
+  return items
+}
+
+function section(
+  value: LuaValue | undefined,
+  where: string,
+  warnings: string[],
+): Section<ItemEntry> | undefined {
+  if (value === undefined) return undefined
+  const capturedAt = isObject(value) ? epoch(value.capturedAt) : undefined
+  const items = isObject(value) ? itemEntries(value.items, where, warnings) : undefined
+  if (capturedAt === undefined || items === undefined) {
+    warnings.push(`${where}: skipped, not a valid section`)
+    return undefined
+  }
+  return { capturedAt, items }
+}
+
+function equipped(value: LuaValue | undefined, where: string, warnings: string[]): Section<EquippedEntry> | undefined {
+  if (value === undefined) return undefined
+  const capturedAt = isObject(value) ? epoch(value.capturedAt) : undefined
+  const raw = isObject(value) ? list(value.items) : undefined
+  if (capturedAt === undefined || raw === undefined) {
+    warnings.push(`${where}: skipped, not a valid section`)
+    return undefined
+  }
+  const items: EquippedEntry[] = []
+  const slots = new Set<number>()
+  for (const entry of raw) {
+    if (!isObject(entry)) continue
+    const slot = int(entry.slot, 1, 19)
+    const id = itemId(entry.id)
+    if (slot === undefined || id === undefined || slots.has(slot)) continue
+    slots.add(slot)
+    items.push(compact({ slot, id, ench: modifier(entry.ench), suffix: modifier(entry.suffix), enchText: text(entry.enchText, 128) }))
+  }
+  if (items.length < raw.length) warnings.push(`${where}: dropped ${raw.length - items.length} item(s) that were not valid`)
+  return { capturedAt, items: items.sort((a, b) => a.slot - b.slot) }
+}
+
+function info(value: LuaValue | undefined, where: string, warnings: string[]): Info | undefined {
+  if (value === undefined) return undefined
+  const capturedAt = isObject(value) ? epoch(value.capturedAt) : undefined
+  if (!isObject(value) || capturedAt === undefined) {
+    warnings.push(`${where}: skipped, not a valid section`)
+    return undefined
+  }
+  return compact({
+    capturedAt,
+    class: text(value.class, 32),
+    race: text(value.race, 32),
+    faction: text(value.faction, 32),
+    level: int(value.level, 1, 200),
+    money: int(value.money, 0, 1e13),
+    zone: text(value.zone, 128),
+    guild: text(value.guild, 64),
+    guildRank: text(value.guildRank, 64),
+  })
+}
+
+// ── The whole file ───────────────────────────────────────────────────────────
+
+const GUID = /^[A-Za-z0-9-]{1,64}$/
+
+function character(guid: string, value: LuaValue, warnings: string[]): CharacterPayload | undefined {
+  const where = `character ${guid}`
+  if (!GUID.test(guid) || !isObject(value)) {
+    warnings.push(`${where}: skipped, not a valid character entry`)
+    return undefined
+  }
+  const name = text(value.name, 48)
+  const world = text(value.world, 64)
+  if (!name || !world) {
+    warnings.push(`${where}: skipped, no name or world`)
+    return undefined
+  }
+  const ruleset = RULESETS.find((r) => r === value.ruleset)
+  const mail = section(value.mail, `${where} mail`, warnings)
+  return compact({
+    guid,
+    name,
+    world,
+    ruleset,
+    region: text(value.region, 8),
+    info: info(value.info, `${where} info`, warnings),
+    equipped: equipped(value.equipped, `${where} equipped`, warnings),
+    bags: section(value.bags, `${where} bags`, warnings),
+    bank: section(value.bank, `${where} bank`, warnings),
+    mail: mail && isObject(value.mail) ? compact({ ...mail, money: int(value.mail.money, 0, 1e13) }) : undefined,
+  })
+}
+
+function guild(key: string, value: LuaValue, warnings: string[]): GuildPayload | undefined {
+  const where = `guild ${key}`
+  const world = isObject(value) ? text(value.world, 64) : undefined
+  const name = isObject(value) ? text(value.guild, 64) : undefined
+  const capturedAt = isObject(value) ? epoch(value.capturedAt) : undefined
+  const raw = isObject(value) ? list(value.members) : undefined
+  if (!isObject(value) || !world || !name || capturedAt === undefined || !raw) {
+    warnings.push(`${where}: skipped, not a valid roster`)
+    return undefined
+  }
+  const members: Member[] = []
+  for (const m of raw.slice(0, LIMITS.members)) {
+    const memberName = isObject(m) ? text(m.name, 64) : undefined
+    if (!isObject(m) || !memberName) continue
+    const guid = text(m.guid, 64)
+    members.push(
+      compact({
+        name: memberName,
+        guid: guid && GUID.test(guid) ? guid : undefined,
+        rank: text(m.rank, 64),
+        rankIndex: int(m.rankIndex, 0, 20),
+        level: int(m.level, 1, 200),
+        class: text(m.class, 32),
+        zone: text(m.zone, 128),
+        note: text(m.note, 64),
+        officerNote: text(m.officerNote, 64),
+        online: m.online === true,
+        lastOnlineHours: int(m.lastOnlineHours, 0, 1_000_000),
+      }),
+    )
+  }
+  if (members.length < raw.length) warnings.push(`${where}: dropped ${raw.length - members.length} member(s) that were not valid`)
+  const capturedBy = isObject(value) ? text(value.capturedBy, 64) : undefined
+  return compact({
+    world,
+    guild: name,
+    region: text(value.region, 8),
+    capturedAt,
+    capturedBy: capturedBy && GUID.test(capturedBy) ? capturedBy : undefined,
+    includesOffline: typeof value.includesOffline === 'boolean' ? value.includesOffline : undefined,
+    members,
+  })
+}
+
+function itemInfos(value: LuaValue | undefined): ItemInfo[] {
+  if (!isObject(value) && !Array.isArray(value)) return []
+  const entries: Array<[string, LuaValue]> = Array.isArray(value)
+    ? value.map((v, i) => [String(i + 1), v])
+    : Object.entries(value)
+  const infos: ItemInfo[] = []
+  for (const [key, entry] of entries) {
+    const id = itemId(Number(key))
+    const name = isObject(entry) ? text(entry.name, 128) : undefined
+    if (id === undefined || !isObject(entry) || !name) continue
+    infos.push(compact({ id, name, quality: int(entry.quality, 0, 10), classId: int(entry.classID, 0, 100), subclassId: int(entry.subclassID, 0, 100) }))
+  }
+  return infos.sort((a, b) => a.id - b.id).slice(0, LIMITS.itemInfos)
+}
+
+/** Everything uploadable in a parsed SavedVariables file. Bad entries are skipped with a warning. */
+export function extract(globals: Record<string, LuaValue>): Extracted {
+  const warnings: string[] = []
+  const empty = (warning?: string): Extracted => ({ characters: [], guilds: [], items: [], warnings: warning ? [warning] : warnings })
+
+  const db = globals[ADDON_GLOBAL]
+  if (db === undefined) return empty(`${ADDON_GLOBAL} is not in this file`)
+  if (!isObject(db)) return empty(`${ADDON_GLOBAL} is not a table`)
+  if (db.schema !== ADDON_SCHEMA) {
+    return empty(
+      `${ADDON_GLOBAL}.schema is ${JSON.stringify(db.schema ?? null)}, this agent reads ${ADDON_SCHEMA}: update the agent or the addon`,
+    )
+  }
+
+  const characters: CharacterPayload[] = []
+  if (isObject(db.characters)) {
+    for (const [guid, value] of Object.entries(db.characters)) {
+      const c = character(guid, value, warnings)
+      if (c) characters.push(c)
+    }
+  }
+  const guilds: GuildPayload[] = []
+  if (isObject(db.guilds)) {
+    for (const [key, value] of Object.entries(db.guilds)) {
+      const g = guild(key, value, warnings)
+      if (g) guilds.push(g)
     }
   }
 
-  snapshots.sort(
-    (a, b) => a.realm.localeCompare(b.realm) || a.name.localeCompare(b.name) || a.capturedAt - b.capturedAt,
-  )
-  return { snapshots, warnings }
+  characters.sort((a, b) => a.guid.localeCompare(b.guid))
+  guilds.sort((a, b) => a.world.localeCompare(b.world) || a.guild.localeCompare(b.guild))
+  return { characters, guilds, items: itemInfos(db.items), warnings }
 }
 
-/** Payloads of at most MAX_SNAPSHOTS_PER_REQUEST snapshots each. */
-export function buildPayloads(snapshots: Snapshot[], agent: string): IngestPayload[] {
+/**
+ * Requests of at most MAX_PAYLOAD_BYTES and MAX_PER_REQUEST each: characters, rosters and item
+ * names are packed in that order. One character or roster bigger than that still goes, alone.
+ */
+export function buildPayloads(parts: Pick<Extracted, 'characters' | 'guilds' | 'items'>, agent: string): IngestPayload[] {
+  type Unit = { characters?: CharacterPayload[]; guilds?: GuildPayload[]; items?: ItemInfo[] }
+  const units: Unit[] = [
+    ...parts.characters.map((c) => ({ characters: [c] })),
+    ...parts.guilds.map((g) => ({ guilds: [g] })),
+  ]
+  for (let i = 0; i < parts.items.length; i += 1000) units.push({ items: parts.items.slice(i, i + 1000) })
+
   const payloads: IngestPayload[] = []
-  for (let i = 0; i < snapshots.length; i += MAX_SNAPSHOTS_PER_REQUEST) {
-    payloads.push({ v: INGEST_VERSION, agent, snapshots: snapshots.slice(i, i + MAX_SNAPSHOTS_PER_REQUEST) })
+  const fresh = (): IngestPayload => ({ v: INGEST_VERSION, agent, characters: [], guilds: [], items: [] })
+  let current = fresh()
+  let size = JSON.stringify(current).length
+  for (const unit of units) {
+    const unitSize = JSON.stringify(unit).length
+    const isEmpty = current.characters.length + current.guilds.length + current.items.length === 0
+    const overCount =
+      current.characters.length + (unit.characters?.length ?? 0) > MAX_PER_REQUEST.characters ||
+      current.guilds.length + (unit.guilds?.length ?? 0) > MAX_PER_REQUEST.guilds ||
+      current.items.length + (unit.items?.length ?? 0) > MAX_PER_REQUEST.items
+    if (!isEmpty && (size + unitSize > MAX_PAYLOAD_BYTES || overCount)) {
+      payloads.push(current)
+      current = fresh()
+      size = JSON.stringify(current).length
+    }
+    current.characters.push(...(unit.characters ?? []))
+    current.guilds.push(...(unit.guilds ?? []))
+    current.items.push(...(unit.items ?? []))
+    size += unitSize
   }
+  if (current.characters.length + current.guilds.length + current.items.length > 0) payloads.push(current)
   return payloads
 }

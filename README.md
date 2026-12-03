@@ -1,19 +1,26 @@
 # Wow Forever Sync
 
-Your WoW: Forever characters on a website. A small addon saves a snapshot of each character when
-you log out; a sync agent on your PC uploads it; the website shows the latest snapshot of every
-character on your account.
+Your WoW: Forever characters on a website. **Pepper**, a small addon, saves what your characters
+wear, carry, bank and have in the mail, and your guild's roster. A sync agent on your PC uploads
+it. The website shows it, counts your stockpile against what you want on hand for each spec, and
+flags gear without an enchant.
 
 ```
-WoW addon ──SavedVariables──▶ sync agent (your PC) ──POST /api/ingest──▶ Next.js on AWS ──▶ Supabase
+Pepper (addon) ──SavedVariables──▶ sync agent (your PC) ──POST /api/ingest──▶ Next.js on AWS ──▶ Supabase
 ```
 
 Addons can't use the network, so the game's own saved-data file is the bridge.
 
-## What a snapshot holds
+## What Pepper saves
 
-Name, realm, class, race, faction, level, gold, zone, guild and rank, and equipped item ids, plus
-the moment it was taken. Each logout adds one; uploading the same file twice stores nothing new.
+- **Each character:** name, class, race, level, gold, zone, guild and rank. Characters are told
+  apart by the game's character id, since Forever's realm names are empty.
+- **Gear** with enchants, **bags**, the **bank** (when you open it) and the **mail** (when you
+  open a mailbox), each with the time it was last seen.
+- **The guild roster:** ranks, levels, zones, notes, last online. Read-only: Pepper never changes
+  anything in the guild and sends no messages, so it sits fine next to Guild-Muster.
+
+Uploading the same file twice stores nothing new, and an older file never overwrites newer data.
 
 ## Running it locally
 
@@ -21,8 +28,8 @@ the moment it was taken. Each logout adds one; uploading the same file twice sto
    from `npm run db:status` into `web/.env.local` (see `web/.env.example`).
 2. **Website:** `npm run dev` in `web/`, sign in at http://localhost:3000 (the email arrives in
    Mailpit at http://localhost:54924), and create a sync token.
-3. **Addon:** `./scripts/link-addon.ps1`, then start the game or `/reload`. `/wfs` shows what it
-   has saved.
+3. **Addon:** `./scripts/link-addon.ps1`, then start the game or `/reload`. `/pepper` shows what
+   it has saved.
 4. **Agent:** in `sync-agent/`, `npm install && npm run build`, copy `.env.example` to `.env`, fill
    in the token, then `npm start`. Log out or `/reload`, and the character appears on the site.
 
@@ -30,10 +37,10 @@ the moment it was taken. Each logout adds one; uploading the same file twice sto
 
 | Folder | What | Tests |
 |---|---|---|
-| `addon/` | The WoW addon (Lua 5.1) | `python addon/tests/run.py` |
+| `addon/` | Pepper, the WoW addon (Lua 5.1) | `python addon/tests/run.py` |
 | `sync-agent/` | Node CLI: parse SavedVariables, upload | `npm test` |
-| `web/` | Next.js 16 app + `/api/ingest` | `npm test`, `npm run build` |
-| `supabase/` | Migrations, local config, RLS checks | `npm --prefix web run test:db` |
+| `web/` | Next.js 16 app + `/api/ingest` | `npm test` (incl. SQL, in PGlite), `npm run build` |
+| `supabase/` | Migrations, local config, SQL tests | `npm --prefix web run test:db` (local stack) |
 | `scripts/` | Addon linking | |
 
 `CLAUDE.md` holds the architecture rules and the ingest contract.

@@ -4,9 +4,10 @@ Read the root `../CLAUDE.md` first.
 
 ## Scope
 
-A Node CLI that runs on the player's PC. It finds `WTF/Account/*/SavedVariables/WowForeverSync.lua`
-under `WFS_WOW_DIR`, parses it without executing it, and POSTs the snapshots to `/api/ingest` with
-an ingest token. Then it watches those folders and does it again after every logout or /reload.
+A Node CLI that runs on the player's PC. It finds `WTF/Account/*/SavedVariables/Pepper.lua`
+under `WFS_WOW_DIR`, parses it without executing it, and POSTs what Pepper saved (characters,
+their sections, guild rosters, item names) to `/api/ingest` with an ingest token. Then it watches
+those folders and does it again after every logout or /reload.
 
 ## Commands
 
@@ -23,7 +24,8 @@ npm run sync:once      # upload what is there now, exit non-zero on failure
 ```
 src/
   lua.ts        SavedVariables parser: literals only, never throws, depth/size limits
-  payload.ts    WowForeverSyncDB → ingest payload (the agent's half of the contract)
+  payload.ts    PepperDB → ingest payloads (the agent's half of the contract): extract() drops
+                bad entries with a warning; buildPayloads() splits by size and count
   agent.ts      Syncer: read → hash → parse → upload, remembers what it sent
   upload.ts     POST with retry (network, 429, 5xx); no retry on other 4xx
   discover.ts   finds the account SavedVariables folders
@@ -39,7 +41,10 @@ test/           vitest; fixtures/addon-output.lua is written by addon/tests/run.
 - The parser matched real Lua 5.1 on all 101 SavedVariables files of a Forever install
   (2026-12-03). After a parser change, repeat that check: parse the files with
   `dist/lua.js` and with lupa's Lua 5.1, then compare the JSON.
-- Uploads must stay idempotent: the server dedupes on (user, realm, name, capturedAt); the agent
-  only skips unchanged files to save requests.
+- Uploads must stay idempotent: the server keeps a section only if its `capturedAt` is newer
+  than the stored one; the agent only skips unchanged files to save requests.
+- A bad entry is dropped with a warning, never sent: the server refuses a whole request over
+  one bad value. `payload.ts` repeats the server's limits for that reason; the web's
+  `contract.test.ts` fails when they drift.
 - The token travels with every upload: `config.ts` refuses plain http except to localhost.
 - Never log the token, and never commit `.env` or real SavedVariables (`.gitignore` covers both).

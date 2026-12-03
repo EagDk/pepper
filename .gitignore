@@ -3,13 +3,28 @@
 .env.*
 !.env.example
 
-# Local SavedVariables dumps: someone's game data. Test fixtures are the only .lua outside
-# the addon that belong in git.
+# Local SavedVariables dumps and WTF folders: someone's game data. The addon's source and the
+# agent's test fixtures are the only .lua files that belong in git.
+*.lua
+!/addon/**/*.lua
+!/sync-agent/test/fixtures/*.lua
 *.lua.bak
-/*.lua
-/scripts/*.lua
+**/WTF/
+**/SavedVariables/
 
-node_modules/
+# Build output and dependencies, in every subproject.
+**/node_modules/
+**/dist/
+**/.next/
+**/out/
+*.tsbuildinfo
+next-env.d.ts
+__pycache__/
+
+# Local Supabase state.
+supabase/.temp/
+supabase/.branches/
+
 .DS_Store
 .vscode/
 .claude/settings.local.json

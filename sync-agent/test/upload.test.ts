@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { IngestPayload } from '../src/payload.js'
 import { upload } from '../src/upload.js'
 
-const payload: IngestPayload = { v: 1, agent: 'test', snapshots: [] }
+const payload: IngestPayload = { v: 1, agent: 'test', characters: [], guilds: [], items: [] }
 const url = new URL('http://localhost:3000/api/ingest')
 const token = 'wfs_' + 'a'.repeat(43)
 
@@ -23,15 +23,15 @@ function run(responses: Array<Response | Error>) {
 
 describe('upload', () => {
   it('sends the token and the JSON body', async () => {
-    const { fetch, result } = run([respond(200, { received: 0, stored: 0, duplicates: 0 })])
-    expect(await result).toEqual({ ok: true, received: 0, stored: 0, duplicates: 0 })
+    const { fetch, result } = run([respond(200, { sections: { stored: 3, unchanged: 1 }, rosters: { stored: 1, unchanged: 0 } })])
+    expect(await result).toEqual({ ok: true, summary: { sectionsStored: 3, sectionsUnchanged: 1, rostersStored: 1, rostersUnchanged: 0 } })
     const [, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit]
     expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${token}`)
     expect(JSON.parse(init.body as string)).toEqual(payload)
   })
 
   it('retries network errors and 5xx with backoff', async () => {
-    const { fetch, sleep, result } = run([new TypeError('fetch failed'), respond(502, 'Bad gateway'), respond(200, { stored: 1 })])
+    const { fetch, sleep, result } = run([new TypeError('fetch failed'), respond(502, 'Bad gateway'), respond(200, {})])
     expect((await result).ok).toBe(true)
     expect(fetch).toHaveBeenCalledTimes(3)
     expect(sleep.mock.calls).toEqual([[1000], [2000]])

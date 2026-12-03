@@ -16,14 +16,15 @@ function fails(input: string | Uint8Array, pattern?: RegExp) {
 }
 
 describe('parseSavedVariables: what WoW writes', () => {
-  it('parses the fixture', () => {
+  it('parses the fixture (written by addon/tests/run.py)', () => {
     const globals = ok(parseSavedVariables(readFileSync(new URL('./fixtures/addon-output.lua', import.meta.url))))
-    const db = globals.WowForeverSyncDB as Record<string, any>
+    const db = globals.PepperDB as Record<string, any>
     expect(db.schema).toBe(1)
-    expect(db.characters.Camelot.Origami.level).toBe(60)
-    expect(db.characters.Camelot.Origami.equipment).toEqual({ '1': 16900, '3': 16902, '16': 19019 })
-    expect(db.characters.Camelot['Åsa'].equipment).toEqual([2575, 2576, 2577])
-    expect(db.characters.Camelot['Åsa'].zone).toBe('Dun Morogh "Coldridge"')
+    const main = db.characters['Player-91-0A1B2C3D']
+    expect(main.name).toBe('Origami Dolphin')
+    expect(main.equipped.items[1]).toEqual({ slot: 5, id: 16897, ench: 1891, enchText: '+4 All Stats' })
+    expect(db.characters['Player-91-0BBBBBBB'].mail.items).toEqual({})
+    expect(db.guilds['PvE/DGG'].members[0].name).toBe('Origami Dolphin')
   })
 
   it('reads several globals, and nil leaves one unset', () => {
@@ -113,7 +114,7 @@ describe('parseSavedVariables: malformed input fails safely', () => {
   it('unterminated string', () => fails('A = "abc', /unfinished string/))
   it('line break inside a quoted string', () => fails('A = "a\nb"', /unfinished string/))
   it('unterminated long string', () => fails('A = [[abc', /unfinished long string/))
-  it('a truncated write', () => fails('WowForeverSyncDB = {\n["characters"] = {\n["Camelot"] = {\n["Ori', /line 4/))
+  it('a truncated write', () => fails('PepperDB = {\n["characters"] = {\n["Player-91-0A1B2C3D"] = {\n["na', /line 4/))
   it('missing =', () => fails('A 1', /expected "="/))
   it('missing separator', () => fails('A = { 1 2 }', /expected "," or "}"/))
   it('function calls are not literals', () => fails('A = print("x")', /only literals/))

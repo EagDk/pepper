@@ -1,48 +1,62 @@
 import { describe, expect, it } from 'vitest'
 
-import { ingestPayloadSchema, toSnapshotRows } from './schema'
+import { ingestPayloadSchema, readInfo } from './schema'
 import { bearerToken, generateToken, hashToken, isWellFormedToken, tokenPrefix } from './token'
 
-const snapshot = {
-  realm: 'Realm',
-  name: 'Alice',
-  capturedAt: 1_796_281_805,
-  data: { class: 'DRUID', level: 60, money: 123456, equipment: { '1': 16900, '16': 19019 } },
+const character = {
+  guid: 'Player-91-0A1B2C3D',
+  name: 'Origami Dolphin',
+  world: 'PvE',
+  ruleset: 'normal',
+  info: { capturedAt: 1_796_281_805, class: 'DRUID', level: 60, money: 123456 },
+  equipped: { capturedAt: 1_796_281_805, items: [{ slot: 5, id: 16897, ench: 1891 }] },
+  bags: { capturedAt: 1_796_281_805, items: [{ id: 13444, count: 20 }] },
 }
+const payload = (characters: unknown[] = [character], extra: Record<string, unknown> = {}) => ({
+  v: 1,
+  characters,
+  guilds: [],
+  items: [],
+  ...extra,
+})
+const accepts = (value: unknown) => ingestPayloadSchema.safeParse(value).success
 
 describe('ingestPayloadSchema', () => {
-  it('accepts a valid payload', () => {
-    expect(ingestPayloadSchema.safeParse({ v: 1, snapshots: [snapshot] }).success).toBe(true)
-  })
-  it('accepts an empty upload', () => {
-    expect(ingestPayloadSchema.safeParse({ v: 1, snapshots: [] }).success).toBe(true)
+  it('accepts a valid payload, and an empty one', () => {
+    expect(accepts(payload())).toBe(true)
+    expect(accepts(payload([]))).toBe(true)
   })
   it('rejects another contract version', () => {
-    expect(ingestPayloadSchema.safeParse({ v: 2, snapshots: [] }).success).toBe(false)
+    expect(accepts({ ...payload(), v: 2 })).toBe(false)
   })
   it('rejects millisecond timestamps', () => {
-    const bad = { ...snapshot, capturedAt: 1_796_281_805_000 }
-    expect(ingestPayloadSchema.safeParse({ v: 1, snapshots: [bad] }).success).toBe(false)
+    expect(accepts(payload([{ ...character, bags: { capturedAt: 1_796_281_805_000, items: [] } }]))).toBe(false)
   })
-  it('rejects equipment slots outside 1–19', () => {
-    const bad = { ...snapshot, data: { equipment: { '20': 1 } } }
-    expect(ingestPayloadSchema.safeParse({ v: 1, snapshots: [bad] }).success).toBe(false)
+  it('rejects a bad guid, a zero enchant, and two items in one slot', () => {
+    expect(accepts(payload([{ ...character, guid: 'Player 1' }]))).toBe(false)
+    expect(accepts(payload([{ ...character, bags: { capturedAt: 1_796_281_805, items: [{ id: 1, count: 1, ench: 0 }] } }]))).toBe(false)
+    const twice = { capturedAt: 1_796_281_805, items: [{ slot: 1, id: 1 }, { slot: 1, id: 2 }] }
+    expect(accepts(payload([{ ...character, equipped: twice }]))).toBe(false)
+  })
+  it('rejects an unknown ruleset and equipped slots outside 1–19', () => {
+    expect(accepts(payload([{ ...character, ruleset: 'weird' }]))).toBe(false)
+    expect(accepts(payload([{ ...character, equipped: { capturedAt: 1_796_281_805, items: [{ slot: 20, id: 1 }] } }]))).toBe(false)
+  })
+  it('caps what one request may carry', () => {
+    const many = Array.from({ length: 201 }, (_, i) => ({ ...character, guid: `Player-1-${i}` }))
+    expect(accepts(payload(many))).toBe(false)
   })
   it('drops fields the contract does not know', () => {
-    const extra = { ...snapshot, data: { ...snapshot.data, password: 'hunter2' } }
-    const parsed = ingestPayloadSchema.parse({ v: 1, snapshots: [extra] })
-    expect(parsed.snapshots[0].data).not.toHaveProperty('password')
+    const parsed = ingestPayloadSchema.parse(payload([{ ...character, password: 'hunter2' }]))
+    expect(parsed.characters[0]).not.toHaveProperty('password')
   })
 })
 
-describe('toSnapshotRows', () => {
-  it('scopes rows to the user and converts the timestamp', () => {
-    const [row] = toSnapshotRows('user-1', [snapshot])
-    expect(row.user_id).toBe('user-1')
-    expect(row.captured_at).toBe(new Date(1_796_281_805_000).toISOString())
-  })
-  it('removes duplicates inside one payload', () => {
-    expect(toSnapshotRows('user-1', [snapshot, snapshot])).toHaveLength(1)
+describe('readInfo', () => {
+  it('reads a stored info block, and survives garbage', () => {
+    expect(readInfo({ class: 'DRUID', level: 60 })).toEqual({ class: 'DRUID', level: 60 })
+    expect(readInfo({ level: 'sixty' })).toEqual({})
+    expect(readInfo(null)).toEqual({})
   })
 })
 

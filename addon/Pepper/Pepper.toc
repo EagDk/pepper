@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Pepper
+## Notes: Your characters, bags, bank, mail and guild roster for the Wow Forever Sync website. Read-only. Type /pepper.
+## Author: Enrico
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_Food_Wheat_02
+## SavedVariables: PepperDB
+
+Core.lua
+Scan.lua
+Guild.lua
+Probe.lua

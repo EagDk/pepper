@@ -59,7 +59,7 @@ async function main(): Promise<number> {
   let failed = false
   for (const folder of folders) {
     const outcome = await syncer.syncFile(folder.file)
-    if (outcome.kind === 'missing') log(`${folder.account}: no ${SAVED_VARIABLES_FILE} yet. Log out or /reload once with the addon enabled.`)
+    if (outcome.kind === 'missing') log(`${folder.account}: no ${SAVED_VARIABLES_FILE} yet. Log out or /reload once with Pepper enabled.`)
     if (outcome.kind === 'failed' || outcome.kind === 'unreadable') failed = true
   }
   if (once) return failed ? 1 : 0

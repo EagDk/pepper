@@ -40,52 +40,361 @@ export type Database = {
         }
         Relationships: []
       }
-      wfs_snapshots: {
+      wfs_characters: {
+        Row: {
+          first_seen_at: string
+          guid: string
+          id: string
+          info: Json | null
+          info_captured_at: string | null
+          name: string
+          region: string | null
+          role: string
+          ruleset: string | null
+          updated_at: string
+          user_id: string
+          world: string
+        }
+        Insert: {
+          first_seen_at?: string
+          guid: string
+          id?: string
+          info?: Json | null
+          info_captured_at?: string | null
+          name: string
+          region?: string | null
+          role?: string
+          ruleset?: string | null
+          updated_at?: string
+          user_id: string
+          world: string
+        }
+        Update: {
+          first_seen_at?: string
+          guid?: string
+          id?: string
+          info?: Json | null
+          info_captured_at?: string | null
+          name?: string
+          region?: string | null
+          role?: string
+          ruleset?: string | null
+          updated_at?: string
+          user_id?: string
+          world?: string
+        }
+        Relationships: []
+      }
+      wfs_character_history: {
         Row: {
           captured_at: string
-          data: Json
-          id: number
-          name: string
-          realm: string
-          received_at: string
+          character_id: string
+          level: number | null
+          money: number | null
           user_id: string
         }
         Insert: {
           captured_at: string
-          data: Json
-          id?: never
-          name: string
-          realm: string
-          received_at?: string
+          character_id: string
+          level?: number | null
+          money?: number | null
           user_id: string
         }
         Update: {
           captured_at?: string
-          data?: Json
+          character_id?: string
+          level?: number | null
+          money?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wfs_character_history_character_id_user_id_fkey'
+            columns: ['character_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'wfs_characters'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
+      wfs_inventory_sections: {
+        Row: {
+          captured_at: string
+          character_id: string
+          location: string
+          money: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          captured_at: string
+          character_id: string
+          location: string
+          money?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          captured_at?: string
+          character_id?: string
+          location?: string
+          money?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wfs_inventory_sections_character_id_user_id_fkey'
+            columns: ['character_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'wfs_characters'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
+      wfs_inventory_items: {
+        Row: {
+          character_id: string
+          count: number
+          enchant_id: number | null
+          enchant_text: string | null
+          id: number
+          item_id: number
+          location: string
+          slot: number | null
+          suffix_id: number | null
+          user_id: string
+        }
+        Insert: {
+          character_id: string
+          count: number
+          enchant_id?: number | null
+          enchant_text?: string | null
           id?: never
+          item_id: number
+          location: string
+          slot?: number | null
+          suffix_id?: number | null
+          user_id: string
+        }
+        Update: {
+          character_id?: string
+          count?: number
+          enchant_id?: number | null
+          enchant_text?: string | null
+          id?: never
+          item_id?: number
+          location?: string
+          slot?: number | null
+          suffix_id?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wfs_inventory_items_character_id_location_fkey'
+            columns: ['character_id', 'location']
+            isOneToOne: false
+            referencedRelation: 'wfs_inventory_sections'
+            referencedColumns: ['character_id', 'location']
+          },
+          {
+            foreignKeyName: 'wfs_inventory_items_character_id_user_id_fkey'
+            columns: ['character_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'wfs_characters'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
+      wfs_items: {
+        Row: {
+          class_id: number | null
+          item_id: number
+          name: string
+          quality: number | null
+          subclass_id: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          class_id?: number | null
+          item_id: number
+          name: string
+          quality?: number | null
+          subclass_id?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          class_id?: number | null
+          item_id?: number
           name?: string
-          realm?: string
-          received_at?: string
+          quality?: number | null
+          subclass_id?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      wfs_guild_rosters: {
+        Row: {
+          captured_at: string
+          captured_by: string | null
+          guild: string
+          id: string
+          includes_offline: boolean | null
+          member_count: number
+          region: string | null
+          updated_at: string
+          user_id: string
+          world: string
+        }
+        Insert: {
+          captured_at: string
+          captured_by?: string | null
+          guild: string
+          id?: string
+          includes_offline?: boolean | null
+          member_count?: number
+          region?: string | null
+          updated_at?: string
+          user_id: string
+          world: string
+        }
+        Update: {
+          captured_at?: string
+          captured_by?: string | null
+          guild?: string
+          id?: string
+          includes_offline?: boolean | null
+          member_count?: number
+          region?: string | null
+          updated_at?: string
+          user_id?: string
+          world?: string
+        }
+        Relationships: []
+      }
+      wfs_guild_members: {
+        Row: {
+          class: string | null
+          guid: string | null
+          last_online_hours: number | null
+          level: number | null
+          name: string
+          note: string | null
+          officer_note: string | null
+          online: boolean
+          position: number
+          rank: string | null
+          rank_index: number | null
+          roster_id: string
+          user_id: string
+          zone: string | null
+        }
+        Insert: {
+          class?: string | null
+          guid?: string | null
+          last_online_hours?: number | null
+          level?: number | null
+          name: string
+          note?: string | null
+          officer_note?: string | null
+          online?: boolean
+          position: number
+          rank?: string | null
+          rank_index?: number | null
+          roster_id: string
+          user_id: string
+          zone?: string | null
+        }
+        Update: {
+          class?: string | null
+          guid?: string | null
+          last_online_hours?: number | null
+          level?: number | null
+          name?: string
+          note?: string | null
+          officer_note?: string | null
+          online?: boolean
+          position?: number
+          rank?: string | null
+          rank_index?: number | null
+          roster_id?: string
+          user_id?: string
+          zone?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wfs_guild_members_roster_id_user_id_fkey'
+            columns: ['roster_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'wfs_guild_rosters'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
+      wfs_restock_targets: {
+        Row: {
+          created_at: string
+          id: string
+          item_id: number
+          note: string | null
+          role: string
+          target: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          item_id: number
+          note?: string | null
+          role: string
+          target: number
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          item_id?: number
+          note?: string | null
+          role?: string
+          target?: number
           user_id?: string
         }
         Relationships: []
       }
     }
     Views: {
-      wfs_characters: {
+      wfs_stockpile: {
         Row: {
-          captured_at: string | null
-          data: Json | null
-          name: string | null
-          realm: string | null
-          received_at: string | null
+          in_bags: number | null
+          in_bank: number | null
+          in_mail: number | null
+          item_id: number | null
+          on_bank_alt: number | null
+          on_main: number | null
+          on_others: number | null
+          total: number | null
           user_id: string | null
         }
         Relationships: []
       }
     }
-    Functions: { [_ in never]: never }
+    Functions: {
+      wfs_ingest: {
+        Args: { p_payload: Json; p_user_id: string }
+        Returns: Json
+      }
+    }
     Enums: { [_ in never]: never }
     CompositeTypes: { [_ in never]: never }
   }
 }
+
+type PublicSchema = Database['public']
+
+/** A table's row, e.g. `Row<'wfs_characters'>`. */
+export type Row<T extends keyof PublicSchema['Tables']> = PublicSchema['Tables'][T]['Row']
+/** A view's row, e.g. `ViewRow<'wfs_stockpile'>`. */
+export type ViewRow<T extends keyof PublicSchema['Views']> = PublicSchema['Views'][T]['Row']

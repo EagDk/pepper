@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Links addon/WowForeverSync into the game's AddOns folder, so /reload picks up edits.
+  Links addon/Pepper into the game's AddOns folder, so /reload picks up edits.
 
 .EXAMPLE
   ./scripts/link-addon.ps1
@@ -11,9 +11,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$source = Join-Path $PSScriptRoot '..\addon\WowForeverSync' | Resolve-Path
+$source = Join-Path $PSScriptRoot '..\addon\Pepper' | Resolve-Path
 $addons = Join-Path $WowDir 'Interface\AddOns'
-$target = Join-Path $addons 'WowForeverSync'
+$target = Join-Path $addons 'Pepper'
 
 if (-not (Test-Path $addons)) { throw "No Interface\AddOns folder under $WowDir. Pass -WowDir." }
 
