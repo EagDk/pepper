@@ -20,6 +20,7 @@ in-game probe, then a live run against a local Supabase, then the raid planner.
 
 ## Recent changes (2026-12-03, second session)
 
+- **On GitHub:** github.com/EagDk/pepper (`main`).
 - **Addon renamed to Pepper** (`addon/Pepper`, `PepperDB`, `/pepper`); the game's AddOns junction
   points at it. Rebuilt for Forever's quirks: realm names are empty, so characters are keyed by
   GUID and the ruleset stands in for the realm; first name + surname; secret values guarded.

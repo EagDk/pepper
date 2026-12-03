@@ -36,7 +36,8 @@ Each subproject has its own `CLAUDE.md`; read it before working there.
 ### Never without the user's explicit go-ahead
 
 - git: `reset --hard`, `push --force`, `clean -fd`, `branch -D`, `checkout -- .`, `rebase`, any
-  history rewrite, creating or pushing to a remote.
+  history rewrite, adding or changing a remote. (`origin` is github.com/EagDk/pepper; pushing
+  finished, verified work to it is fine.)
 - Supabase: `db reset`, `db push`, `link`, or `migration repair` against anything but the local
   stack; `drop` or `truncate` in a migration; editing a migration that has been applied anywhere
   but locally (add a new one instead).
