@@ -1,0 +1,15 @@
+# Secrets: never commit these (see CLAUDE.md).
+.env
+.env.*
+!.env.example
+
+# Local SavedVariables dumps: someone's game data. Test fixtures are the only .lua outside
+# the addon that belong in git.
+*.lua.bak
+/*.lua
+/scripts/*.lua
+
+node_modules/
+.DS_Store
+.vscode/
+.claude/settings.local.json

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+# Never commit real SavedVariables: they are someone's game data.
+*.lua
+!test/fixtures/*.lua

@@ -1,0 +1,32 @@
+# AWS Amplify build spec (Next.js SSR). Amplify reads this from the repo root; the app is in
+# web/, so this uses the `applications` form with an appRoot, like the Apex monorepo.
+#
+# Env vars: set them on the Amplify app (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
+# SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SITE_URL). They reach the server runtime only because
+# web/next.config.ts forwards them at build time; read the comment there before adding one.
+#
+# The contract test (web/lib/ingest/contract.test.ts) imports ../sync-agent, which is in the
+# checkout because Amplify clones the whole repository.
+version: 1
+applications:
+  - appRoot: web
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - nvm install 22 && nvm use 22
+            - npm ci --cache .npm --prefer-offline
+            - npm run typecheck
+            - npm run lint
+            - npm test
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: .next
+        files:
+          - "**/*"
+      cache:
+        paths:
+          - .next/cache/**/*
+          - .npm/**/*

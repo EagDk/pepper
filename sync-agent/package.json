@@ -1,0 +1,22 @@
+{
+  "name": "wow-forever-sync-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Watches WoW: Forever SavedVariables and uploads Wow Forever Sync snapshots to /api/ingest.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "sync:once": "node --env-file-if-exists=.env dist/index.js --once",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
