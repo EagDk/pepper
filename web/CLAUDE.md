@@ -7,7 +7,7 @@ Components, and its bundled docs win over memory.
 
 ## Scope
 
-The website: email + password sign-in (the Apex Console's account), sync tokens, characters (role, gear and enchants, bags, bank,
+The website: email + password sign-in (an apex-forge account), sync tokens, characters (role, gear and enchants, bags, bank,
 mail), the stockpile with restock targets per spec, the guild roster, the raid planner, and
 `POST /api/ingest`. Every page needs a signed-in user.
 
@@ -61,9 +61,9 @@ types/database.types.ts     hand-written to match the migration until gen:types 
   `/api` is outside the proxy), and every page calls `requireUser()` itself. Server actions
   check `getUser()` themselves: they are public endpoints.
 - Sign-in is email + password and nothing else: no sign-up, no email links, no OAuth.
-  `signInWithPassword` never creates a user, which matters because the Supabase project is the
-  Apex Console's, where any account can read the console's data (root `CLAUDE.md`, *Cloud
-  Supabase*). A wrong password and an unknown address get the same answer.
+  `signInWithPassword` never creates a user. Accounts are shared with the other apps on
+  apex-forge, so RLS, not sign-in, is what keeps one user's data from another (root
+  `CLAUDE.md`, *Cloud Supabase*). A wrong password and an unknown address get the same answer.
 - `next` (the page the proxy came from) rides in a hidden form field; `safeNext()` keeps the
   redirect on-site.
 - With Cache Components, anything reading cookies, `params` or `searchParams` sits inside

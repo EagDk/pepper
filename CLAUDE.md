@@ -97,25 +97,26 @@ Ports **549xx** (API 54921, DB 54922, Studio 54923, Mailpit 54924), edge inspect
 Apex stacks use 543xx–548xx and 8083/8087/8088. All objects are prefixed `wfs_` so the schema can
 move into a shared project.
 
-## Cloud Supabase: the Apex Console's project
+## Cloud Supabase: apex-forge
 
-By the owner's decision (2026-12-03) the app uses the Apex Console's project (`yiiftj…`), the
-same one `apex/app/.env.local` and `EagDk/.env.local` point at. `web/.env.local` is copied from
-`apex/app/.env.local`; there, `SUPABASE_SERVICE_ROLE_KEY` holds the *publishable* key, so the
-server key is its `SUPABASE_SECRET_KEY` (`sb_secret_…`). What that project means here:
+The app uses **apex-forge** (`jctxuzupjjujdwtuqtvs`), the Apex project shared by public apps
+(light-env, Enroute), each with its own prefix: here `wfs_`. Decided 2026-12-03. The URL, keys
+and database password are in `forge/.forge/profile.env`; `web/.env.local` is copied from it.
 
-- **Sign-in is email + password, the console's own account,** and never creates a user
-  (`signInWithPassword`), and sign-ups must be off on the project. The console's tables are
-  `for all to authenticated using (true)`: any account on that project can read the console's
-  private data, so this app must never be a way to make one. No email links, so no redirect
-  URLs to allow-list.
-- **Migrations go in by hand** through the dashboard's SQL editor, as the console's do (its
-  `CLAUDE.md` explains why; pastes above ~25k characters have failed there). Never `supabase
-  link`, `db push` or `db reset` against it. Check the result over REST with the secret key:
-  `PGRST205` means a table is missing.
+- **Accounts are shared** with the other apps on that project. Anyone with an apex-forge account
+  can sign in here and sees only their own rows (RLS on every table). Sign-in is email +
+  password (`signInWithPassword`); this app has no sign-up of its own, so add your account in
+  the dashboard (Authentication → Add user) if it isn't there.
+- **Migrations go in by hand**, not through a GitHub integration: over a direct Postgres
+  connection with the forge profile's `SUPABASE_DB_PASSWORD`, or the dashboard's SQL editor.
+  Never `db reset` against it. Check the result over REST with the secret key: `PGRST205` means
+  a table is missing.
 - Everything here is prefixed `wfs_` and touches nothing else: no default privileges, schema
-  grants or extensions. Keep it that way.
-- apex-forge (`jctx…`) is not an option: its host stopped resolving in Oct 2026.
+  grants or extensions. Keep it that way; other apps live in the same schema.
+- A free-plan project pauses after about a week without activity; then its host stops
+  resolving (as in Oct 2026) until it is restored in the dashboard.
+- **Not the Apex Console's project** (`yiiftj…`): its tables are `for all to authenticated
+  using (true)`, so any account there can read the console's private data.
 
 ## Conventions
 - Dates: Europe/Copenhagen.

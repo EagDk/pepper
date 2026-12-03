@@ -6,9 +6,9 @@ import { z } from 'zod'
 import { safeNext } from '@/lib/auth-paths'
 import { createClient } from '@/lib/supabase/server'
 
-// Email and password: the same account as the Apex Console, whose Supabase project this app
-// shares. signInWithPassword never creates a user, and that matters there: any account on
-// that project can read the console's data.
+// Email and password, an apex-forge account (shared with the other apps on that project).
+// signInWithPassword never creates a user: this app has no sign-up of its own. What each
+// account can see is decided by RLS, not here.
 
 export type SignInState = { error?: string; email?: string }
 

@@ -7,7 +7,7 @@ export default function LoginPage() {
     <Card className="mx-auto max-w-md">
       <CardHeader>
         <CardTitle>Sign in</CardTitle>
-        <CardDescription>With your Apex Console login. There is no sign-up.</CardDescription>
+        <CardDescription>With your apex-forge account. There is no sign-up here.</CardDescription>
       </CardHeader>
       <CardContent>
         <LoginForm />

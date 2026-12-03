@@ -15,8 +15,8 @@ Every page needs sign-in.
 
 **Current phase:** 🟡 INITIALIZING
 **Current focus:** Pepper works in the real client and its file goes through agent, server
-schema and database cleanly (offline). The env points at the Apex Console's Supabase project;
-next is applying the two migrations there by hand, then the first live sign-in and sync.
+schema and database cleanly (offline). The env points at apex-forge, which is paused: next is
+restoring it, applying the migrations, then the first live sign-in and sync.
 
 ---
 
@@ -32,14 +32,18 @@ next is applying the two migrations there by hand, then the first live sign-in a
   59 in the bank; a level-14 alt; the 660-member roster with 626 last-online times; 322 item
   names) into one 152 KB upload, which the server's zod schema accepts. Stored twice in PGlite
   with the real migrations, the second pass changes nothing.
-- **Supabase: the Apex Console's project**, by the owner's decision. `web/.env.local` and
-  `sync-agent/.env` are filled (gitignored); the keys work and the `wfs_` tables are not there
-  yet. Sign-in now never creates a user (that project lets any account read the console's
-  data), checked against the project: an unknown address gets `otp_disabled` and nothing is
-  sent. Root `CLAUDE.md` has a *Cloud Supabase* section on how migrations go in there.
-- **Sign-in is now email + password**, the same account as the Apex Console: no email, no
-  redirect URLs, and it can never create a user. `/auth/callback` and the `next` cookie are
-  gone; `/login` is the only public page. The local stack has sign-ups off too.
+- **Supabase: apex-forge** (`jctx…`), the shared project for public apps. First the Apex
+  Console's project was tried; its tables let any signed-in account read the console's private
+  data, and its GitHub integration has applied nothing since 17 Oct, so the owner moved this app
+  to apex-forge. It is paused (host does not resolve) until restored in the dashboard.
+  `web/.env.local` comes from `forge/.forge/profile.env`; `sync-agent/.env` is filled too.
+- **Sign-in is now email + password** (`signInWithPassword`, never creates a user): no email,
+  no redirect URLs. `/auth/callback` and the `next` cookie are gone; `/login` is the only public
+  page. The local stack has sign-ups off too.
+- **Styling:** `globals.css` pointed `--font-sans` at itself, so every page fell back to serif;
+  it now uses Geist. The site is always dark, for WoW's class and item colours.
+- **Prerender fix:** with partial prefetching, Next prerenders with the real cookies, and
+  supabase-js reads the clock to check the session; `createClient()` now awaits `io()` first.
 - Web gate: typecheck, lint, tests, build pass (run from `D:\`, see `web/CLAUDE.md`).
 
 ## Earlier (2026-12-03, third session)
@@ -106,7 +110,7 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
 
 ## Backlog (in priority order)
 
-- [ ] Apply the two `wfs_` migrations to the console project (SQL editor), check over REST
+- [ ] Restore apex-forge, apply the two `wfs_` migrations, check over REST
 - [ ] Sign in locally, make a sync token, `npm run sync:once` with the real file
 - [ ] Raid planner, later: a read-only view for raiders (no officer notes), and the server's own
       clock from Pepper so raid times can show "server time"

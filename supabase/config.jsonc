@@ -204,7 +204,7 @@
     // Requires enable_refresh_token_rotation = true.
     "refresh_token_reuse_interval": 10,
     // Allow/disallow new user signups to your project. Existing users can still sign in.
-    // Off, as on the Apex Console project this app uses. Add a local user in Studio (54923).
+    // Off: the app has no sign-up. Add a local user in Studio (54923).
     "enable_signup": false,
     // Allow/disallow anonymous sign-ins to your project.
     "enable_anonymous_sign_ins": false,
