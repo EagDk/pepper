@@ -34,7 +34,23 @@ export default function GuildPage() {
   )
 }
 
-type Member = Row<'wfs_guild_members'>
+// Where members are (zone) is saved but never shown or read here.
+const MEMBER_COLUMNS =
+  'roster_id, position, name, class, level, rank, rank_index, note, officer_note, online, last_online_hours'
+type Member = Pick<
+  Row<'wfs_guild_members'>,
+  | 'roster_id'
+  | 'position'
+  | 'name'
+  | 'class'
+  | 'level'
+  | 'rank'
+  | 'rank_index'
+  | 'note'
+  | 'officer_note'
+  | 'online'
+  | 'last_online_hours'
+>
 
 async function Rosters() {
   await requireUser()
@@ -43,7 +59,7 @@ async function Rosters() {
   const [rosters, members, characters] = await Promise.all([
     supabase.from('wfs_guild_rosters').select('*').order('guild'),
     fetchAll<Member>((from, to) =>
-      supabase.from('wfs_guild_members').select('*').order('roster_id').order('position').range(from, to),
+      supabase.from('wfs_guild_members').select(MEMBER_COLUMNS).order('roster_id').order('position').range(from, to),
     ),
     supabase.from('wfs_characters').select('guid, name'),
   ])
@@ -99,7 +115,6 @@ async function Rosters() {
                     <TableHead>Name</TableHead>
                     <TableHead className="text-right">Level</TableHead>
                     <TableHead>Rank</TableHead>
-                    <TableHead>Zone</TableHead>
                     <TableHead>Note</TableHead>
                     {officerNotes ? <TableHead>Officer note</TableHead> : null}
                     <TableHead>Last online</TableHead>
@@ -116,7 +131,6 @@ async function Rosters() {
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{m.level ?? '—'}</TableCell>
                       <TableCell>{m.rank ?? '—'}</TableCell>
-                      <TableCell>{m.zone ?? '—'}</TableCell>
                       <TableCell>{m.note ?? ''}</TableCell>
                       {officerNotes ? <TableCell>{m.officer_note ?? ''}</TableCell> : null}
                       <TableCell>
