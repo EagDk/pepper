@@ -24,11 +24,20 @@ upload is stored. Next: sign in, mark the main and bank alt, set restock targets
 
 - **The roster page no longer shows where members are** (the owner's request), and no longer
   reads the zone column. Pepper still saves zones and the database still holds them.
-- **Guild-Muster, looked at (nothing built yet):** its account-wide `GuildMuster.lua` holds
-  `RevenantDB.hubExport.<guild>`, the snapshot it writes at every logout for a guild web hub,
-  with officer-only data left out by design: members (raid role, main/alt, professions),
-  1,488 recipes and who knows them, guildmates' auction listings, raid signups (none yet).
-  Member keys are the lower-cased two-part name, so they join onto Pepper's roster.
+- **Guild-Muster profiles on the roster.** The agent also reads the account-wide
+  `GuildMuster.lua` (read-only): `RevenantDB.guild[<guild>].profiles`, what each member who runs
+  Guild-Muster shares with the guild (role and "can also play", raid ready, attunements ticked
+  and confirmed by the game, professions, gear with enchants), plus `_saved` as the capture
+  time. Mains and alts are paired with Guild-Muster's own rule on the PC; the account link is
+  never sent. Not the hub export: it was hours older than the profiles and lacks the confirmed
+  attunements. New: `musters` in the payload (optional, v1 unchanged), `wfs_ingest_muster()`,
+  `wfs_muster_guilds` / `wfs_muster_members` (migration `20261203140000_wfs_guild_muster`).
+  The guild page filters in the browser: level 60, raid ready, each attunement, confirmed only,
+  role, mains only; the filters sit in the URL. A row opens to the member's gear and enchants.
+  The real file: 400 profiles, 280 KB in one request, accepted unchanged by the server's
+  schema; 106 at level 60, 6 raid ready, 21 attuned to Onyxia (9 confirmed).
+  Also looked at and left alone: the hub export's 1,488 recipes and who knows them, and the
+  guild's auction listings (both could feed the stockpile later).
 - **Live on apex-forge.** Restored by the owner (Postgres 17.6, eu-west-1). Both migrations
   applied over the session pooler, one transaction each; `rls.sql` passes against the real
   Supabase and rolls back; the API sees all 13 `wfs_` objects and refuses the anonymous key.
@@ -114,6 +123,8 @@ upload is stored. Next: sign in, mark the main and bank alt, set restock targets
   a CLI login to the eag account).
 - The Wowhead base URL (`web/lib/wowhead.ts`, Classic) is unverified for Forever's items, and
   some of them have ids above 200000 (e.g. 226804, 249428) that may be Forever's own.
+- The guild page's Guild-Muster columns and filters have only run in the build and the tests,
+  not in a browser against the live profiles.
 
 ---
 
@@ -130,6 +141,8 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
       clock from Pepper so raid times can show "server time"
 - [ ] Create the Amplify app on `amplify.yml` (appRoot `web`), set the four env vars
 - [ ] Run the agent at Windows login (Task Scheduler or a tray app)
+- [ ] Guild-Muster, more: who can craft each restock item (the hub export's recipes), guildmates'
+      auction listings next to restock items, raid sign-ups once the guild posts raids there
 
 ---
 

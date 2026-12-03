@@ -6,6 +6,8 @@ export interface IngestSummary {
   sectionsUnchanged: number
   rostersStored: number
   rostersUnchanged: number
+  /** Guild-Muster guilds. Absent when the website is older than Guild-Muster support. */
+  musters?: { stored: number; unchanged: number }
 }
 
 export type UploadResult =
@@ -76,6 +78,9 @@ async function once(doFetch: typeof fetch, options: UploadOptions, body: string)
         sectionsUnchanged: count(json.sections, 'unchanged'),
         rostersStored: count(json.rosters, 'stored'),
         rostersUnchanged: count(json.rosters, 'unchanged'),
+        ...(typeof json.musters === 'object' && json.musters !== null
+          ? { musters: { stored: count(json.musters, 'stored'), unchanged: count(json.musters, 'unchanged') } }
+          : {}),
       },
     }
   }

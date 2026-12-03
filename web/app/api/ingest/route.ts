@@ -1,4 +1,11 @@
-import { ingestPayloadSchema, ingestResultSchema, MAX_BODY_BYTES } from '@/lib/ingest/schema'
+import {
+  ingestPayloadSchema,
+  ingestResultSchema,
+  MAX_BODY_BYTES,
+  musterResultSchema,
+  type IngestResponse,
+  type IngestResult,
+} from '@/lib/ingest/schema'
 import { bearerToken, hashToken, isWellFormedToken } from '@/lib/ingest/token'
 import { createServiceClient } from '@/lib/supabase/service'
 
@@ -11,6 +18,10 @@ import { createServiceClient } from '@/lib/supabase/service'
 // Idempotent: every section, roster and info block carries its capture time, and the database
 // replaces a stored one only with a newer one. Re-sending an unchanged SavedVariables file
 // stores nothing, and an older file never overwrites a newer one.
+//
+// Guild-Muster profiles (`musters`) come from another file, so the agent sends them on their
+// own; wfs_ingest_muster() stores them. The reply always counts them, which is how an agent
+// knows this website stores them at all.
 
 function reply(status: number, body: Record<string, unknown>) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -64,18 +75,41 @@ export async function POST(request: Request) {
     return reply(400, { error: 'The payload does not match the ingest contract.', issues })
   }
 
-  const { data: stored, error: ingestError } = await supabase.rpc('wfs_ingest', {
-    p_user_id: tokenRow.user_id,
-    p_payload: parsed.data,
-  })
-  if (ingestError) {
-    console.error('[ingest] wfs_ingest failed', ingestError.message)
-    return reply(500, { error: 'Could not store the upload.' })
+  const { musters = [], ...game } = parsed.data
+  let result: IngestResult = { characters: 0, sections: { stored: 0, unchanged: 0 }, rosters: { stored: 0, unchanged: 0 }, items: 0 }
+  if (game.characters.length + game.guilds.length + game.items.length > 0) {
+    const { data: stored, error: ingestError } = await supabase.rpc('wfs_ingest', {
+      p_user_id: tokenRow.user_id,
+      p_payload: game,
+    })
+    if (ingestError) {
+      console.error('[ingest] wfs_ingest failed', ingestError.message)
+      return reply(500, { error: 'Could not store the upload.' })
+    }
+    const checked = ingestResultSchema.safeParse(stored)
+    if (!checked.success) {
+      console.error('[ingest] wfs_ingest returned an unexpected shape')
+      return reply(500, { error: 'Could not store the upload.' })
+    }
+    result = checked.data
   }
-  const result = ingestResultSchema.safeParse(stored)
-  if (!result.success) {
-    console.error('[ingest] wfs_ingest returned an unexpected shape')
-    return reply(500, { error: 'Could not store the upload.' })
+
+  let musterResult = { stored: 0, unchanged: 0 }
+  if (musters.length > 0) {
+    const { data: stored, error: musterError } = await supabase.rpc('wfs_ingest_muster', {
+      p_user_id: tokenRow.user_id,
+      p_musters: musters,
+    })
+    if (musterError) {
+      console.error('[ingest] wfs_ingest_muster failed', musterError.message)
+      return reply(500, { error: 'Could not store the Guild-Muster profiles.' })
+    }
+    const checked = musterResultSchema.safeParse(stored)
+    if (!checked.success) {
+      console.error('[ingest] wfs_ingest_muster returned an unexpected shape')
+      return reply(500, { error: 'Could not store the Guild-Muster profiles.' })
+    }
+    musterResult = checked.data
   }
 
   const { error: touchError } = await supabase
@@ -84,5 +118,6 @@ export async function POST(request: Request) {
     .eq('id', tokenRow.id)
   if (touchError) console.error('[ingest] could not update last_used_at', touchError.message)
 
-  return reply(200, result.data)
+  const response: IngestResponse = { ...result, musters: musterResult }
+  return reply(200, response)
 }

@@ -2,14 +2,18 @@ import { watch, type FSWatcher } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { Syncer } from './agent.js'
+import { Syncer, type FileKind } from './agent.js'
 import { loadConfig } from './config.js'
 import { findAccountFolders, SAVED_VARIABLES_FILE } from './discover.js'
+import { MUSTER_FILE } from './muster.js'
 import { upload } from './upload.js'
 
 // Usage:
 //   npm start            watch SavedVariables and upload whenever the game writes them
 //   npm run sync:once    upload what is there now, then exit (non-zero if anything failed)
+//
+// Two files per account: Pepper's, and Guild-Muster's if the guild's addon is installed (read
+// only: the profiles members share with the guild).
 
 const AGENT = 'wfs-sync-agent/0.1.0'
 /** A safety net for missed file events: look again this often. */
@@ -56,10 +60,22 @@ async function main(): Promise<number> {
 
   log(`Uploading to ${config.ingestUrl.origin}. Accounts: ${folders.map((f) => f.account).join(', ')}`)
 
+  const files = folders.flatMap((folder) => [
+    { file: folder.file, kind: 'pepper' as FileKind, account: folder.account },
+    { file: folder.musterFile, kind: 'muster' as FileKind, account: folder.account },
+  ])
+  const kindOf = new Map(files.map((f) => [f.file, f.kind]))
+
   let failed = false
-  for (const folder of folders) {
-    const outcome = await syncer.syncFile(folder.file)
-    if (outcome.kind === 'missing') log(`${folder.account}: no ${SAVED_VARIABLES_FILE} yet. Log out or /reload once with Pepper enabled.`)
+  for (const { file, kind, account } of files) {
+    const outcome = await syncer.syncFile(file, kind)
+    if (outcome.kind === 'missing') {
+      log(
+        kind === 'pepper'
+          ? `${account}: no ${SAVED_VARIABLES_FILE} yet. Log out or /reload once with Pepper enabled.`
+          : `${account}: no ${MUSTER_FILE}, so no Guild-Muster profiles. That is fine without the guild's addon.`,
+      )
+    }
     if (outcome.kind === 'failed' || outcome.kind === 'unreadable') failed = true
   }
   if (once) return failed ? 1 : 0
@@ -76,7 +92,7 @@ async function main(): Promise<number> {
       return
     }
     const job = syncer
-      .syncFile(file)
+      .syncFile(file, kindOf.get(file) ?? 'pepper')
       .then(() => undefined)
       .catch((error: unknown) => log(`error: ${file}: ${String(error)}`))
       .finally(() => {
@@ -95,7 +111,9 @@ async function main(): Promise<number> {
   for (const folder of folders) {
     try {
       const watcher = watch(folder.dir, (_event, filename) => {
-        if (filename && path.basename(filename.toString()) === SAVED_VARIABLES_FILE) schedule(folder.file)
+        const name = filename ? path.basename(filename.toString()) : ''
+        if (name === SAVED_VARIABLES_FILE) schedule(folder.file)
+        if (name === MUSTER_FILE) schedule(folder.musterFile)
       })
       watcher.on('error', (error) => log(`warn: watching ${folder.dir} failed: ${error.message}. Polling continues.`))
       watchers.push(watcher)
@@ -103,7 +121,7 @@ async function main(): Promise<number> {
       log(`warn: cannot watch ${folder.dir}: ${String(error)}. Polling instead.`)
     }
   }
-  const poll = setInterval(() => folders.forEach((folder) => runSync(folder.file)), POLL_MS)
+  const poll = setInterval(() => files.forEach(({ file }) => runSync(file)), POLL_MS)
 
   log('Watching for logouts and /reloads. Ctrl+C to stop.')
 

@@ -334,6 +334,95 @@ export type Database = {
           },
         ]
       }
+      wfs_muster_guilds: {
+        Row: {
+          captured_at: string
+          guild: string
+          id: string
+          member_count: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          captured_at: string
+          guild: string
+          id?: string
+          member_count?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          captured_at?: string
+          guild?: string
+          id?: string
+          member_count?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      wfs_muster_members: {
+        Row: {
+          attuned: string[]
+          class: string | null
+          flex: string | null
+          gear: Json
+          gear_at: string | null
+          is_main: boolean
+          level: number | null
+          main_name: string | null
+          muster_id: string
+          name: string
+          professions: Json
+          ready: boolean
+          role: string | null
+          user_id: string
+          verified: string[]
+        }
+        Insert: {
+          attuned?: string[]
+          class?: string | null
+          flex?: string | null
+          gear?: Json
+          gear_at?: string | null
+          is_main?: boolean
+          level?: number | null
+          main_name?: string | null
+          muster_id: string
+          name: string
+          professions?: Json
+          ready?: boolean
+          role?: string | null
+          user_id: string
+          verified?: string[]
+        }
+        Update: {
+          attuned?: string[]
+          class?: string | null
+          flex?: string | null
+          gear?: Json
+          gear_at?: string | null
+          is_main?: boolean
+          level?: number | null
+          main_name?: string | null
+          muster_id?: string
+          name?: string
+          professions?: Json
+          ready?: boolean
+          role?: string | null
+          user_id?: string
+          verified?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wfs_muster_members_muster_id_user_id_fkey'
+            columns: ['muster_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'wfs_muster_guilds'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
       wfs_restock_targets: {
         Row: {
           created_at: string
@@ -498,6 +587,10 @@ export type Database = {
     Functions: {
       wfs_ingest: {
         Args: { p_payload: Json; p_user_id: string }
+        Returns: Json
+      }
+      wfs_ingest_muster: {
+        Args: { p_musters: Json; p_user_id: string }
         Returns: Json
       }
     }

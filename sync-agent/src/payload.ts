@@ -12,15 +12,22 @@ export const ADDON_SCHEMA = 1
 /** Keep each request well under the server's 2 MB limit. */
 export const MAX_PAYLOAD_BYTES = 900_000
 /** At most this many of each per request; the server's caps are at least these. */
-export const MAX_PER_REQUEST = { characters: 200, guilds: 50, items: 20_000 } as const
+export const MAX_PER_REQUEST = { characters: 200, guilds: 50, items: 20_000, musters: 10 } as const
 
 export const LIMITS = {
   items: 2000,
   members: 2000,
   itemInfos: 20000,
+  /** WoW's guild cap. */
+  musterMembers: 1000,
+  attunements: 8,
+  professions: 12,
 } as const
 
 export const RULESETS = ['normal', 'pvp', 'rp', 'rppvp', 'hardcore'] as const
+/** Guild-Muster's raid roles. */
+export const MUSTER_ROLES = ['tank', 'healer', 'melee', 'ranged'] as const
+export type MusterRole = (typeof MUSTER_ROLES)[number]
 
 export interface ItemEntry {
   id: number
@@ -100,12 +107,43 @@ export interface ItemInfo {
   subclassId?: number
 }
 
+/** One guild member's Guild-Muster profile, as they shared it with the guild. */
+export interface MusterMember {
+  name: string
+  class?: string
+  level?: number
+  /** Main role, and "can also play". */
+  role?: MusterRole
+  flex?: MusterRole
+  ready: boolean
+  /** This character is its player's main. */
+  main: boolean
+  /** For an alt whose main Guild-Muster knows: the main's name. */
+  mainName?: string
+  /** Attunement ids ("onyxia"), ticked by the player or confirmed by the game. */
+  attuned: string[]
+  /** The ones the game confirmed; always within `attuned`. */
+  verified: string[]
+  professions: { name: string; skill: number; max: number }[]
+  gear: { slot: number; id: number; ench?: number }[]
+  gearAt?: number
+}
+
+/** What Guild-Muster knew about one guild when it last saved (`capturedAt`). */
+export interface MusterPayload {
+  guild: string
+  capturedAt: number
+  members: MusterMember[]
+}
+
 export interface IngestPayload {
   v: typeof INGEST_VERSION
   agent: string
   characters: CharacterPayload[]
   guilds: GuildPayload[]
   items: ItemInfo[]
+  /** From GuildMuster.lua, which the agent sends on its own: never alongside the rest. */
+  musters?: MusterPayload[]
 }
 
 export interface Extracted {
@@ -117,15 +155,15 @@ export interface Extracted {
 
 // ── Reading Lua values safely ────────────────────────────────────────────────
 
-type LuaObject = { [key: string]: LuaValue }
+export type LuaObject = { [key: string]: LuaValue }
 
-const isObject = (value: LuaValue | undefined): value is LuaObject =>
+export const isObject = (value: LuaValue | undefined): value is LuaObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const int = (value: LuaValue | undefined, min: number, max: number): number | undefined =>
+export const int = (value: LuaValue | undefined, min: number, max: number): number | undefined =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined
 
-function text(value: LuaValue | undefined, max: number): string | undefined {
+export function text(value: LuaValue | undefined, max: number): string | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   return trimmed.length >= 1 && trimmed.length <= max ? trimmed : undefined
@@ -140,17 +178,17 @@ function list(value: LuaValue | undefined): LuaValue[] | undefined {
 
 const MIN_EPOCH = 1_000_000_000
 const MAX_EPOCH = 4_102_444_800
-const epoch = (value: LuaValue | undefined) => int(value, MIN_EPOCH, MAX_EPOCH)
+export const epoch = (value: LuaValue | undefined) => int(value, MIN_EPOCH, MAX_EPOCH)
 const INT32 = 2_147_483_647
-const itemId = (value: LuaValue | undefined) => int(value, 1, INT32)
+export const itemId = (value: LuaValue | undefined) => int(value, 1, INT32)
 /** Enchant and suffix ids: non-zero, and suffixes can be negative. */
-const modifier = (value: LuaValue | undefined) => {
+export const modifier = (value: LuaValue | undefined) => {
   const n = int(value, -INT32, INT32)
   return n === 0 ? undefined : n
 }
 
 /** Copy defined values only, so payloads hold no `undefined` keys. */
-function compact<T extends object>(value: T): T {
+export function compact<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 }
 

@@ -6,11 +6,13 @@ import { describe, expect, it } from 'vitest'
 // contract is written twice, here (zod, the authority) and in sync-agent/src/payload.ts; this
 // fails when they drift apart. database.test.ts takes the same payload on into Postgres.
 import { parseSavedVariables } from '../../../sync-agent/src/lua'
+import * as muster from '../../../sync-agent/src/muster'
 import * as agent from '../../../sync-agent/src/payload'
 
 import * as server from './schema'
 
 const fixture = readFileSync(new URL('../../../sync-agent/test/fixtures/addon-output.lua', import.meta.url))
+const musterFixture = readFileSync(new URL('../../../sync-agent/test/fixtures/guildmuster.lua', import.meta.url))
 
 describe('addon → agent → server contract', () => {
   it('the agent builds payloads the server accepts unchanged', () => {
@@ -29,9 +31,23 @@ describe('addon → agent → server contract', () => {
     }
   })
 
-  it('both sides agree on the version and the rulesets', () => {
+  it('the Guild-Muster payloads the agent builds pass unchanged too', () => {
+    const parsed = parseSavedVariables(musterFixture)
+    if (!parsed.ok) throw new Error(parsed.error)
+    const { musters } = muster.extractMuster(parsed.globals)
+    expect(musters.length).toBeGreaterThan(0)
+
+    for (const payload of muster.buildMusterPayloads(musters, 'contract-test')) {
+      const result = server.ingestPayloadSchema.safeParse(payload)
+      expect(result.success, JSON.stringify(result.error?.issues)).toBe(true)
+      expect(result.data).toEqual(payload)
+    }
+  })
+
+  it('both sides agree on the version, the rulesets and the raid roles', () => {
     expect(agent.INGEST_VERSION).toBe(server.INGEST_VERSION)
     expect([...agent.RULESETS]).toEqual([...server.RULESETS])
+    expect([...agent.MUSTER_ROLES]).toEqual([...server.MUSTER_ROLES])
   })
 
   it('the agent never sends more than the server takes', () => {
@@ -41,5 +57,7 @@ describe('addon → agent → server contract', () => {
     expect(agent.MAX_PER_REQUEST.items).toBeLessThanOrEqual(server.MAX_PER_REQUEST.items)
     expect(agent.LIMITS.items).toBeLessThanOrEqual(server.MAX_SECTION_ITEMS)
     expect(agent.LIMITS.members).toBeLessThanOrEqual(server.MAX_MEMBERS)
+    expect(agent.MAX_PER_REQUEST.musters).toBeLessThanOrEqual(server.MAX_PER_REQUEST.musters)
+    expect(agent.LIMITS.musterMembers).toBeLessThanOrEqual(server.MAX_MUSTER_MEMBERS)
   })
 })

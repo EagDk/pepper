@@ -6,13 +6,15 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // The migration, in Postgres (PGlite: no Docker needed), fed by the agent's real output:
 // addon fixture → sync agent → zod → wfs_ingest(). Then supabase/tests/rls.sql, unchanged.
 import { parseSavedVariables } from '../../../sync-agent/src/lua'
+import { extractMuster } from '../../../sync-agent/src/muster'
 import { buildPayloads, extract } from '../../../sync-agent/src/payload'
 
-import { ingestPayloadSchema, type Character, type IngestPayload, type IngestResult } from './schema'
+import { ingestPayloadSchema, type Character, type IngestPayload, type IngestResult, type Muster } from './schema'
 
 const supabaseDir = new URL('../../../supabase/', import.meta.url)
 const readSql = (path: string) => readFileSync(new URL(path, supabaseDir), 'utf8')
 const fixture = readFileSync(new URL('../../../sync-agent/test/fixtures/addon-output.lua', import.meta.url))
+const musterFixture = readFileSync(new URL('../../../sync-agent/test/fixtures/guildmuster.lua', import.meta.url))
 
 const MAIN = 'Player-91-0A1B2C3D'
 const ALT = 'Player-91-0BBBBBBB'
@@ -55,6 +57,28 @@ async function ingest(userId: string, payload: unknown): Promise<IngestResult> {
       userId,
       JSON.stringify(valid),
     ])
+    return rows[0]!.result
+  } finally {
+    await db.exec('reset role')
+  }
+}
+
+/** The Guild-Muster fixture, as the agent would extract it. */
+function fixtureMusters(): Muster[] {
+  const parsed = parseSavedVariables(musterFixture)
+  if (!parsed.ok) throw new Error(parsed.error)
+  return structuredClone(extractMuster(parsed.globals).musters) as Muster[]
+}
+
+/** What /api/ingest does with `musters`: validate, then wfs_ingest_muster() as the service role. */
+async function ingestMusters(userId: string, musters: Muster[]): Promise<{ stored: number; unchanged: number }> {
+  const valid = ingestPayloadSchema.parse({ v: 1, characters: [], guilds: [], items: [], musters })
+  await db.exec('set role service_role')
+  try {
+    const { rows } = await db.query<{ result: { stored: number; unchanged: number } }>(
+      'select public.wfs_ingest_muster($1, $2::jsonb) as result',
+      [userId, JSON.stringify(valid.musters)],
+    )
     return rows[0]!.result
   } finally {
     await db.exec('reset role')
@@ -220,6 +244,74 @@ describe('wfs_ingest', () => {
     await db.exec('set role service_role')
     try {
       await expect(db.query(`select public.wfs_ingest($1, '{"v":2}'::jsonb)`, [user])).rejects.toThrow(/unsupported payload version/)
+    } finally {
+      await db.exec('reset role')
+    }
+  })
+})
+
+describe('wfs_ingest_muster', () => {
+  const members = (userId: string) =>
+    rows<Record<string, unknown>>(
+      `select m.name, m.role, m.flex, m.ready, m.is_main, m.main_name, m.attuned, m.verified, m.professions, m.gear, m.gear_at
+       from wfs_muster_members m join wfs_muster_guilds g on g.id = m.muster_id
+       where g.user_id = $1 order by m.name`,
+      [userId],
+    )
+
+  it('stores the profiles, then nothing when the same file comes again', async () => {
+    const user = await newUser()
+    expect(await ingestMusters(user, fixtureMusters())).toEqual({ stored: 1, unchanged: 0 })
+    expect(await ingestMusters(user, fixtureMusters())).toEqual({ stored: 0, unchanged: 1 })
+
+    const stored = await members(user)
+    expect(stored.map((m) => m.name)).toEqual(['Mira Dawnfield', 'Mira Oldmain', 'Mira Twoboxer', 'Toby Flint'])
+    expect(stored[0]).toEqual({
+      name: 'Mira Dawnfield',
+      role: 'healer',
+      flex: 'ranged',
+      ready: true,
+      is_main: true,
+      main_name: null,
+      attuned: ['onyxia'],
+      verified: ['onyxia'],
+      professions: [
+        { name: 'Enchanting', skill: 300, max: 300 },
+        { name: 'Tailoring', skill: 289, max: 300 },
+        { name: 'Cooking', skill: 150, max: 150 },
+      ],
+      gear: [
+        { slot: 1, id: 16921 },
+        { slot: 5, id: 16923, ench: 1891 },
+        { slot: 15, id: 16926 },
+        { slot: 16, id: 18608, ench: 2504 },
+      ],
+      gear_at: new Date(1796281000 * 1000),
+    })
+    expect(stored[2]).toMatchObject({ name: 'Mira Twoboxer', is_main: false, main_name: 'Mira Dawnfield', attuned: [], verified: [] })
+  })
+
+  it('replaces a guild\'s profiles only with a later save', async () => {
+    const user = await newUser()
+    await ingestMusters(user, fixtureMusters())
+
+    const newer = fixtureMusters()
+    newer[0]!.capturedAt += 60
+    newer[0]!.members = [{ name: 'Only One', ready: true, main: true, attuned: [], verified: [], professions: [], gear: [] }]
+    expect(await ingestMusters(user, newer)).toEqual({ stored: 1, unchanged: 0 })
+    expect(await ingestMusters(user, fixtureMusters())).toEqual({ stored: 0, unchanged: 1 })
+    expect((await members(user)).map((m) => m.name)).toEqual(['Only One'])
+  })
+
+  it('refuses a verified attunement that is not attuned, in zod and in Postgres', async () => {
+    const bad = fixtureMusters()
+    bad[0]!.members[0]!.verified = ['hyjal']
+    expect(ingestPayloadSchema.safeParse({ v: 1, characters: [], guilds: [], items: [], musters: bad }).success).toBe(false)
+
+    const user = await newUser()
+    await db.exec('set role service_role')
+    try {
+      await expect(db.query('select public.wfs_ingest_muster($1, $2::jsonb)', [user, JSON.stringify(bad)])).rejects.toThrow(/verified/)
     } finally {
       await db.exec('reset role')
     }

@@ -71,7 +71,7 @@ describe('Syncer', () => {
 
   it('does not upload a file with nothing saved yet', async () => {
     const { syncer, sent, logs } = setup({ f: Buffer.from('PepperDB = { schema = 1, characters = {}, guilds = {} }') })
-    expect(await syncer.syncFile('f')).toEqual({ kind: 'empty' })
+    expect(await syncer.syncFile('f')).toEqual({ kind: 'empty', file: 'pepper' })
     expect(sent).toHaveLength(0)
     expect(logs.join('\n')).toMatch(/nothing saved yet/)
   })

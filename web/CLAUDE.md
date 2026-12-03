@@ -36,17 +36,23 @@ app/page.tsx                characters: role (Main / Bank alt / Other), level, g
 app/characters/[id]/        one character: gear with the enchant check, bags, bank, mail
 app/characters/actions.ts   setCharacterRole (the only column a user may update)
 app/stockpile/              restock targets per spec (upsert / delete) and what is on hand
-app/guild/                  the roster, read-only
+app/guild/                  the roster, read-only, with Guild-Muster's profiles; roster-table.tsx
+                            filters in the browser (level 60, raid ready, attunements, role,
+                            mains), the filters in the URL
 app/raids/                  raid planner: raids (times in UTC, shown in 3 zones), raiders,
                             who goes in what role and group; actions.ts holds all its writes
 app/login/                  email + password (signInWithPassword), then back to `next`
 app/tokens/                 create (shown once) / revoke ingest tokens, server actions
-app/api/ingest/route.ts     the agent's endpoint: bearer token → user → zod → wfs_ingest()
+app/api/ingest/route.ts     the agent's endpoint: bearer token → user → zod → wfs_ingest(),
+                            and wfs_ingest_muster() for `musters`
 lib/auth-paths.ts           which paths are public (/login, /auth), the redirect, safeNext
 lib/dal.ts                  getUser() (React-cached per request); requireUser() for pages
 lib/data.ts                 fetchAll (past PostgREST's 1000-row cap), itemInfos
 lib/restock.ts              the restock arithmetic (pure, tested)
 lib/raids.ts                the planner's vocabulary, composition, time zones (pure, tested)
+lib/muster.ts               Guild-Muster's vocabulary (attunements, roles), the roster filters
+                            and their URL form, the enchant count (pure, tested; runs in the
+                            browser, so it imports schema types only: no zod there)
 components/auto-select.tsx  a select that saves through a server action as it changes
 lib/wow.ts, lib/wowhead.ts  game knowledge (slots, enchantable, colours); the Wowhead base URL
 lib/supabase/               client / server / proxy / service (service-role: ingest only)
@@ -70,9 +76,12 @@ types/database.types.ts     hand-written to match the migration until gen:types 
   `<Suspense>`: pages pass the promise down to the component that awaits it.
 - The service-role client is for `/api/ingest` only, and only after the token resolves to a
   user. Every other read and write goes through RLS as the signed-in user.
-- Game data is written only by `wfs_ingest()`. Users may read it, set a character's role, and
-  delete a character or roster; the migration's column grants hold that line and `rls.sql`
-  checks it.
+- Game data is written only by `wfs_ingest()`, and Guild-Muster profiles only by
+  `wfs_ingest_muster()`. Users may read it, set a character's role, and delete a character,
+  roster or Guild-Muster guild; the migrations' grants hold that line and `rls.sql` checks it.
+- The guild page never shows or selects `wfs_guild_members.zone` (where members are).
+- Guild-Muster profiles join the roster by name (`memberKey`: ASCII lower case, as Lua's
+  `string.lower`), not by a foreign key: the two addons save at different times.
 - Planning data (character roles, restock targets, the raid planner) is web-only: the addon
   and the agent never write it, and `wfs_ingest()` never touches it.
 - The planner is owner-only. If raiders ever get a read-only view, it must not show officer

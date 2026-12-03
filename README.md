@@ -21,6 +21,16 @@ Addons can't use the network, so the game's own saved-data file is the bridge.
 - **The guild roster:** ranks, levels, zones, notes, last online. Read-only: Pepper never changes
   anything in the guild and sends no messages, so it sits fine next to Guild-Muster.
 
+## What comes from Guild-Muster
+
+Guild-Muster is the addon the guild runs. Members who use it share a profile with the guild: raid
+role and what else they can play, raid ready, attunements (and which the game confirmed),
+professions, the gear they wear, and which character is their main. The sync agent reads those
+profiles from `GuildMuster.lua` next to Pepper's file, without changing it, and the website's
+guild page shows them next to the roster with filters: level 60 only, raid ready, attunements,
+role, mains only. Nothing officer-only is read, and the account link Guild-Muster uses to pair
+alts with mains stays on your PC. The site never shows where members are.
+
 Uploading the same file twice stores nothing new, and an older file never overwrites newer data.
 
 ## Running it locally
@@ -40,7 +50,7 @@ Uploading the same file twice stores nothing new, and an older file never overwr
 | Folder | What | Tests |
 |---|---|---|
 | `addon/` | Pepper, the WoW addon (Lua 5.1) | `python addon/tests/run.py` |
-| `sync-agent/` | Node CLI: parse SavedVariables, upload | `npm test` |
+| `sync-agent/` | Node CLI: parse SavedVariables (Pepper's, Guild-Muster's), upload | `npm test` |
 | `web/` | Next.js 16 app + `/api/ingest` | `npm test` (incl. SQL, in PGlite), `npm run build` |
 | `supabase/` | Migrations, local config, SQL tests | `npm --prefix web run test:db` (local stack) |
 | `scripts/` | Addon linking | |

@@ -1,6 +1,8 @@
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 
+import { MUSTER_FILE } from './muster.js'
+
 /** The file Pepper's SavedVariables end up in, one per WoW account. */
 export const SAVED_VARIABLES_FILE = 'Pepper.lua'
 
@@ -11,6 +13,8 @@ export interface AccountFolder {
   dir: string
   /** Where the addon's file is, or will be after the first logout. */
   file: string
+  /** Where Guild-Muster's account-wide file is, if the guild's addon is installed. */
+  musterFile: string
 }
 
 /** Every WTF/Account/<account>/SavedVariables folder under the WoW folder. */
@@ -32,7 +36,7 @@ export async function findAccountFolders(wowDir: string): Promise<AccountFolder[
     } catch {
       continue
     }
-    folders.push({ account: entry.name, dir, file: path.join(dir, SAVED_VARIABLES_FILE) })
+    folders.push({ account: entry.name, dir, file: path.join(dir, SAVED_VARIABLES_FILE), musterFile: path.join(dir, MUSTER_FILE) })
   }
   return folders.sort((a, b) => a.account.localeCompare(b.account))
 }

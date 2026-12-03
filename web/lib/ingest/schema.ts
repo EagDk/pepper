@@ -1,19 +1,25 @@
 import { z } from 'zod'
 
 // The ingest contract, v1: what the sync agent sends to POST /api/ingest. This file is the
-// authority. The agent's side is sync-agent/src/payload.ts, the addon's is
-// addon/Pepper/Core.lua, and the database's is wfs_ingest() in supabase/migrations.
+// authority. The agent's side is sync-agent/src/payload.ts (and muster.ts for Guild-Muster),
+// the addon's is addon/Pepper/Core.lua, and the database's is wfs_ingest() and
+// wfs_ingest_muster() in supabase/migrations.
 // contract.test.ts checks all of them on the addon's own output. Change them together, and
 // bump `v` for anything an older agent would send differently.
 
 export const INGEST_VERSION = 1
 export const MAX_BODY_BYTES = 2_000_000
 /** Per request. The agent splits uploads to stay within these. */
-export const MAX_PER_REQUEST = { characters: 200, guilds: 50, items: 20_000 } as const
+export const MAX_PER_REQUEST = { characters: 200, guilds: 50, items: 20_000, musters: 10 } as const
 export const MAX_SECTION_ITEMS = 2000
 export const MAX_MEMBERS = 2000
+/** Guild-Muster profiles per guild: WoW's guild cap. */
+export const MAX_MUSTER_MEMBERS = 1000
 
 export const RULESETS = ['normal', 'pvp', 'rp', 'rppvp', 'hardcore'] as const
+/** Guild-Muster's raid roles. */
+export const MUSTER_ROLES = ['tank', 'healer', 'melee', 'ranged'] as const
+export type MusterRole = (typeof MUSTER_ROLES)[number]
 export const LOCATIONS = ['equipped', 'bags', 'bank', 'mail'] as const
 export type Location = (typeof LOCATIONS)[number]
 
@@ -113,6 +119,52 @@ export const guildSchema = z.object({
   members: z.array(member).max(MAX_MEMBERS),
 })
 
+// ── Guild-Muster ─────────────────────────────────────────────────────────────
+// The profiles guild members share through Guild-Muster (the guild's addon), read by the agent
+// from GuildMuster.lua. Stored by wfs_ingest_muster(), never by wfs_ingest().
+
+const attunementId = z.string().regex(/^[a-z0-9_]{1,24}$/)
+const distinct = <T>(items: T[]) => new Set(items).size === items.length
+
+const musterMember = z
+  .object({
+    name: text(64),
+    class: text(32).optional(),
+    level: z.number().int().min(1).max(200).optional(),
+    /** Main role, and "can also play". */
+    role: z.enum(MUSTER_ROLES).optional(),
+    flex: z.enum(MUSTER_ROLES).optional(),
+    ready: z.boolean(),
+    main: z.boolean(),
+    /** For an alt: its main's name. */
+    mainName: text(64).optional(),
+    /** Attunement ids, ticked or confirmed; `verified` are the ones the game confirmed. */
+    attuned: z.array(attunementId).max(8).refine(distinct, 'each attunement once'),
+    verified: z.array(attunementId).max(8).refine(distinct, 'each attunement once'),
+    professions: z
+      .array(z.object({ name: text(32), skill: z.number().int().min(0).max(1000), max: z.number().int().min(0).max(1000) }))
+      .max(12),
+    gear: z
+      .array(z.object({ slot: z.number().int().min(1).max(19), id: itemId, ench: modifier.optional() }))
+      .max(19)
+      .refine((items) => distinct(items.map((i) => i.slot)), 'one item per slot'),
+    gearAt: epochSeconds.optional(),
+  })
+  .refine((m) => m.verified.every((id) => m.attuned.includes(id)), {
+    message: 'a verified attunement must also be attuned',
+    path: ['verified'],
+  })
+
+export const musterSchema = z.object({
+  guild: text(64),
+  /** When Guild-Muster last saved: a newer save replaces the guild's profiles as a whole. */
+  capturedAt: epochSeconds,
+  members: z
+    .array(musterMember)
+    .max(MAX_MUSTER_MEMBERS)
+    .refine((members) => distinct(members.map((m) => m.name)), 'one profile per name'),
+})
+
 const itemInfo = z.object({
   id: itemId,
   name: text(128),
@@ -127,11 +179,14 @@ export const ingestPayloadSchema = z.object({
   characters: z.array(characterSchema).max(MAX_PER_REQUEST.characters),
   guilds: z.array(guildSchema).max(MAX_PER_REQUEST.guilds),
   items: z.array(itemInfo).max(MAX_PER_REQUEST.items),
+  musters: z.array(musterSchema).max(MAX_PER_REQUEST.musters).optional(),
 })
 
 export type Info = z.infer<typeof infoSchema>
 export type Character = z.infer<typeof characterSchema>
 export type Guild = z.infer<typeof guildSchema>
+export type Muster = z.infer<typeof musterSchema>
+export type MusterMember = z.infer<typeof musterMember>
 export type IngestPayload = z.infer<typeof ingestPayloadSchema>
 
 /** What wfs_ingest() reports, and /api/ingest returns. */
@@ -143,6 +198,12 @@ export const ingestResultSchema = z.object({
 })
 
 export type IngestResult = z.infer<typeof ingestResultSchema>
+
+/** What wfs_ingest_muster() reports. */
+export const musterResultSchema = z.object({ stored: z.number().int(), unchanged: z.number().int() })
+
+/** What /api/ingest returns: wfs_ingest()'s report, plus the Guild-Muster guilds. */
+export type IngestResponse = IngestResult & { musters: z.infer<typeof musterResultSchema> }
 
 /** A stored info block, read defensively: a row written by an older contract still renders. */
 export function readInfo(value: unknown): Info {

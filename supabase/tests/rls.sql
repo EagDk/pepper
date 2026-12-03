@@ -13,14 +13,17 @@ values
 
 -- wfs_ingest takes the user id as an argument: only the service role may run it. (It also runs
 -- with the caller's rights, so a leaked grant would still meet the table grants; check both.)
-do $$ begin
-  if has_function_privilege('authenticated', 'public.wfs_ingest(uuid, jsonb)', 'execute')
-     or has_function_privilege('anon', 'public.wfs_ingest(uuid, jsonb)', 'execute') then
-    raise exception 'grants: only the service role may execute wfs_ingest';
-  end if;
-  if not has_function_privilege('service_role', 'public.wfs_ingest(uuid, jsonb)', 'execute') then
-    raise exception 'grants: the service role must be able to execute wfs_ingest';
-  end if;
+do $$
+declare f text;
+begin
+  foreach f in array array['public.wfs_ingest(uuid, jsonb)', 'public.wfs_ingest_muster(uuid, jsonb)'] loop
+    if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
+      raise exception 'grants: only the service role may execute %', f;
+    end if;
+    if not has_function_privilege('service_role', f, 'execute') then
+      raise exception 'grants: the service role must be able to execute %', f;
+    end if;
+  end loop;
 end $$;
 
 -- user_id always comes from auth.uid(). RLS would refuse another user's id anyway; the grant
@@ -64,6 +67,13 @@ select public.wfs_ingest('00000000-0000-0000-0000-00000000000b', $json${
   "items": []
 }$json$::jsonb);
 
+-- Guild-Muster profiles for A.
+select public.wfs_ingest_muster('00000000-0000-0000-0000-00000000000a', $json$[{
+  "guild": "DGG", "capturedAt": 1796281805,
+  "members": [{ "name": "Mira Dawn", "ready": true, "main": true, "role": "healer",
+                "attuned": ["onyxia"], "verified": ["onyxia"], "professions": [], "gear": [] }]
+}]$json$::jsonb);
+
 reset role;
 
 -- ── User A ───────────────────────────────────────────────────────────────────
@@ -83,6 +93,29 @@ do $$ begin
   if (select count(*) from public.wfs_guild_members) <> 1 then
     raise exception 'RLS: user A should see their own roster';
   end if;
+  if (select count(*) from public.wfs_muster_members) <> 1 or (select count(*) from public.wfs_muster_guilds) <> 1 then
+    raise exception 'RLS: user A should see their own Guild-Muster profiles';
+  end if;
+end $$;
+
+-- Guild-Muster profiles are game data: A reads them, but cannot write them.
+do $$ begin
+  begin
+    update public.wfs_muster_members set ready = false;
+    raise exception 'grants: authenticated users must not update Guild-Muster profiles';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.wfs_muster_guilds (user_id, guild, captured_at)
+    values ('00000000-0000-0000-0000-00000000000a', 'Forged', now());
+    raise exception 'grants: authenticated users must not insert Guild-Muster guilds';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.wfs_ingest_muster('00000000-0000-0000-0000-00000000000b', '[]'::jsonb);
+    raise exception 'grants: authenticated users must not call wfs_ingest_muster';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 -- A labels their character; the stockpile follows.
@@ -185,7 +218,13 @@ do $$ begin
   if exists (select 1 from public.wfs_items) or exists (select 1 from public.wfs_restock_targets) then
     raise exception 'RLS: user B can see user A''s items or restock targets';
   end if;
+  if exists (select 1 from public.wfs_muster_guilds) or exists (select 1 from public.wfs_muster_members) then
+    raise exception 'RLS: user B can see user A''s Guild-Muster profiles';
+  end if;
 end $$;
+
+-- B's delete of A's Guild-Muster guild matches no row.
+delete from public.wfs_muster_guilds;
 
 -- B's update of A's role matches no row.
 update public.wfs_characters set role = 'bank_alt' where guid = 'Player-1-0000000A';
@@ -203,6 +242,19 @@ do $$ begin
      or exists (select 1 from public.wfs_inventory_sections)
      or exists (select 1 from public.wfs_character_history) then
     raise exception 'cascade: deleting a character should delete its inventory and history';
+  end if;
+end $$;
+
+-- A's Guild-Muster profiles survived B's delete; A deletes them, and the members go too.
+do $$ begin
+  if (select count(*) from public.wfs_muster_guilds) <> 1 then
+    raise exception 'RLS: user B deleted user A''s Guild-Muster guild';
+  end if;
+end $$;
+delete from public.wfs_muster_guilds where guild = 'DGG';
+do $$ begin
+  if exists (select 1 from public.wfs_muster_members) then
+    raise exception 'cascade: deleting a Guild-Muster guild should delete its profiles';
   end if;
 end $$;
 
@@ -298,6 +350,11 @@ do $$ begin
   begin
     perform 1 from public.wfs_stockpile limit 1;
     raise exception 'grants: anon must not read the stockpile';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.wfs_muster_members limit 1;
+    raise exception 'grants: anon must not read Guild-Muster profiles';
   exception when insufficient_privilege then null;
   end;
   begin

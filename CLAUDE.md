@@ -9,6 +9,10 @@ roster. The website turns that into a stockpile with restock targets per spec (M
 an enchant check, the guild roster, and a raid planner for one guild on a US server with EU and
 US raiders. Every page needs sign-in; the planner is for the owner only.
 
+The guild runs **Guild-Muster**, another addon. The agent also reads its account-wide
+`GuildMuster.lua` (read-only) for the profiles members share with the guild: role, raid ready,
+attunements, professions, gear, main/alt. The roster page shows and filters them.
+
 ## Repo Layout
 - `addon/` — WoW Lua addon source (linked into WoW `Interface/AddOns/`).
 - `sync-agent/` — Local file watcher that parses `SavedVariables/*.lua` into JSON and POSTs to `/api/ingest`.
@@ -27,6 +31,10 @@ Each subproject has its own `CLAUDE.md`; read it before working there.
 - **Guild data is read-only.** The guild runs Guild-Muster. Pepper reads the roster and never
   changes guild state, requests roster updates, or sends addon/chat messages (`addon/CLAUDE.md`
   lists the forbidden calls; the addon tests trap them).
+- **Guild-Muster's file is read, never written.** The agent takes `RevenantDB._saved` and
+  `RevenantDB.guild[<guild>].profiles` only: never its blacklist, kill-on-sight list, officer
+  notes, audit or ledgers. The account link (`acct`) pairs alts with mains on the PC and is never
+  sent. The website never shows where guild members are (`zone`).
 
 ## Verification & Workflow
 - Before finishing any change in `web/`, run typecheck, lint, and build commands from `web/` and fix any errors.
@@ -81,12 +89,19 @@ Four places describe the same data. Change them together:
 | `web/lib/ingest/schema.ts` | **the authority**: the zod schema `/api/ingest` enforces |
 | `supabase/migrations/…_wfs_init.sql` | `wfs_ingest()`, which stores a validated payload |
 
+Guild-Muster profiles take the same road with their own reader and function:
+`sync-agent/src/muster.ts` (reads `GuildMuster.lua`, one request per guild, in `musters`) →
+the same zod schema → `wfs_ingest_muster()` (`…_wfs_guild_muster.sql`). Its capture time is
+Guild-Muster's `_saved`; a newer save replaces a guild's profiles as a whole. The reply always
+counts `musters`, so an agent can tell an older website that drops them.
+
 - Characters are keyed by the player **GUID**: Forever's realm names are empty. `world` is the
   realm, or the ruleset standing in for it ("PvE", "Hardcore"…).
 - Every section (info, equipped, bags, bank, mail) and every roster carries its own
   `capturedAt` (server time, seconds). `wfs_ingest()` replaces a stored one only with a newer
   one: re-sending a file changes nothing, and an older file never overwrites a newer one.
-- `web/lib/ingest/contract.test.ts` runs the agent on the addon's own output
+- `web/lib/ingest/contract.test.ts` runs the agent on the addon's own output (and on the
+  made-up `sync-agent/test/fixtures/guildmuster.lua`)
   (`sync-agent/test/fixtures/addon-output.lua`, written by `addon/tests/run.py`) and checks the
   server accepts it unchanged; `web/lib/ingest/database.test.ts` stores it with `wfs_ingest()`
   in PGlite and runs `supabase/tests/rls.sql`.

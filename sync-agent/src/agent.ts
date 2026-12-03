@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import { parseSavedVariables } from './lua.js'
+import { buildMusterPayloads, extractMuster } from './muster.js'
 import { buildPayloads, extract, type IngestPayload } from './payload.js'
 import type { IngestSummary, UploadResult } from './upload.js'
 
@@ -12,12 +13,15 @@ export interface SyncDeps {
   agent: string
 }
 
+/** Pepper's own file, or Guild-Muster's (read-only, for the profiles members share). */
+export type FileKind = 'pepper' | 'muster'
+
 export type SyncOutcome =
   | { kind: 'missing' }
   | { kind: 'unchanged' }
   | { kind: 'unreadable'; error: string }
-  | { kind: 'empty' }
-  | { kind: 'uploaded'; characters: number; rosters: number; summary: IngestSummary }
+  | { kind: 'empty'; file: FileKind }
+  | { kind: 'uploaded'; characters: number; rosters: number; musters: number; members: number; summary: IngestSummary }
   | { kind: 'failed'; error: string }
 
 /**
@@ -30,9 +34,7 @@ export class Syncer {
 
   constructor(private readonly deps: SyncDeps) {}
 
-  async syncFile(file: string): Promise<SyncOutcome> {
-    const { log } = this.deps
-
+  async syncFile(file: string, kind: FileKind = 'pepper'): Promise<SyncOutcome> {
     let bytes: Uint8Array | null
     try {
       bytes = await this.deps.readFile(file)
@@ -48,24 +50,47 @@ export class Syncer {
     const parsed = parseSavedVariables(bytes)
     if (!parsed.ok) return this.report(file, { kind: 'unreadable', error: parsed.error })
 
-    const { characters, guilds, items, warnings } = extract(parsed.globals)
-    for (const warning of warnings) log(`warn: ${file}: ${warning}`)
-    if (characters.length === 0 && guilds.length === 0) {
+    let payloads: IngestPayload[]
+    let counts: { characters: number; rosters: number; musters: number; members: number }
+    if (kind === 'muster') {
+      const { musters, warnings } = extractMuster(parsed.globals)
+      for (const warning of warnings) this.deps.log(`warn: ${file}: ${warning}`)
+      payloads = buildMusterPayloads(musters, this.deps.agent)
+      counts = { characters: 0, rosters: 0, musters: musters.length, members: musters.reduce((n, m) => n + m.members.length, 0) }
+    } else {
+      const { characters, guilds, items, warnings } = extract(parsed.globals)
+      for (const warning of warnings) this.deps.log(`warn: ${file}: ${warning}`)
+      payloads = characters.length + guilds.length > 0 ? buildPayloads({ characters, guilds, items }, this.deps.agent) : []
+      counts = { characters: characters.length, rosters: guilds.length, musters: 0, members: 0 }
+    }
+    if (payloads.length === 0) {
       this.lastSent.set(file, hash)
-      return this.report(file, { kind: 'empty' })
+      return this.report(file, { kind: 'empty', file: kind })
     }
 
     const summary: IngestSummary = { sectionsStored: 0, sectionsUnchanged: 0, rostersStored: 0, rostersUnchanged: 0 }
-    for (const payload of buildPayloads({ characters, guilds, items }, this.deps.agent)) {
+    for (const payload of payloads) {
       const result = await this.deps.upload(payload)
       if (!result.ok) return this.report(file, { kind: 'failed', error: result.error })
       summary.sectionsStored += result.summary.sectionsStored
       summary.sectionsUnchanged += result.summary.sectionsUnchanged
       summary.rostersStored += result.summary.rostersStored
       summary.rostersUnchanged += result.summary.rostersUnchanged
+      if (payload.musters?.length) {
+        if (!result.summary.musters) {
+          // An older website drops what it does not know and says nothing. Not again until the
+          // file changes: retrying every poll would only repeat this line.
+          this.lastSent.set(file, hash)
+          return this.report(file, { kind: 'failed', error: 'the website does not store Guild-Muster data yet: deploy the current web/' })
+        }
+        summary.musters = {
+          stored: (summary.musters?.stored ?? 0) + result.summary.musters.stored,
+          unchanged: (summary.musters?.unchanged ?? 0) + result.summary.musters.unchanged,
+        }
+      }
     }
     this.lastSent.set(file, hash)
-    return this.report(file, { kind: 'uploaded', characters: characters.length, rosters: guilds.length, summary })
+    return this.report(file, { kind: 'uploaded', ...counts, summary })
   }
 
   private report(file: string, outcome: SyncOutcome): SyncOutcome {
@@ -75,10 +100,21 @@ export class Syncer {
         log(`skip: ${file}: ${outcome.error}. Trying again on the next change.`)
         break
       case 'empty':
-        log(`ok: ${file}: nothing saved yet. Log a character out or /reload.`)
+        log(
+          outcome.file === 'muster'
+            ? `ok: ${file}: Guild-Muster holds no guild profiles yet.`
+            : `ok: ${file}: nothing saved yet. Log a character out or /reload.`,
+        )
         break
       case 'uploaded': {
         const { summary } = outcome
+        if (outcome.musters > 0) {
+          log(
+            `ok: ${file}: Guild-Muster: ${outcome.musters} guild(s), ${outcome.members} profile(s); ` +
+              `${summary.musters?.stored ?? 0} newer and stored, ${summary.musters?.unchanged ?? 0} unchanged.`,
+          )
+          break
+        }
         log(
           `ok: ${file}: ${outcome.characters} character(s), ${outcome.rosters} roster(s); ` +
             `${summary.sectionsStored + summary.rostersStored} part(s) newer and stored, ` +
