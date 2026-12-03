@@ -9,14 +9,16 @@ describe('authRedirect', () => {
     expect(authRedirect('/raids/abc', '', false)).toBe('/login?next=%2Fraids%2Fabc')
   })
 
-  it('lets anyone sign in and finish signing in', () => {
+  it('lets anyone open the sign-in page, and nothing else', () => {
     expect(authRedirect('/login', '', false)).toBeNull()
-    expect(authRedirect('/auth/callback', '?code=x', false)).toBeNull()
+    // There is no email link to land on any more.
+    expect(authRedirect('/auth/callback', '?code=x', false)).toBe('/login?next=%2Fauth%2Fcallback%3Fcode%3Dx')
   })
 
   it('does not treat look-alike paths as public', () => {
     expect(isPublicPath('/login-help')).toBe(false)
-    expect(isPublicPath('/authors')).toBe(false)
+    expect(isPublicPath('/logins')).toBe(false)
+    expect(isPublicPath('/auth/callback')).toBe(false)
   })
 
   it('lets a signed-in user through, and skips the login page', () => {

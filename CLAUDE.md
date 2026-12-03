@@ -104,9 +104,11 @@ same one `apex/app/.env.local` and `EagDk/.env.local` point at. `web/.env.local`
 `apex/app/.env.local`; there, `SUPABASE_SERVICE_ROLE_KEY` holds the *publishable* key, so the
 server key is its `SUPABASE_SECRET_KEY` (`sb_secret_…`). What that project means here:
 
-- **Sign-in never creates a user** (`shouldCreateUser: false`). The console's tables are
+- **Sign-in is email + password, the console's own account,** and never creates a user
+  (`signInWithPassword`), and sign-ups must be off on the project. The console's tables are
   `for all to authenticated using (true)`: any account on that project can read the console's
-  private data, so this app must not be a way to make one.
+  private data, so this app must never be a way to make one. No email links, so no redirect
+  URLs to allow-list.
 - **Migrations go in by hand** through the dashboard's SQL editor, as the console's do (its
   `CLAUDE.md` explains why; pastes above ~25k characters have failed there). Never `supabase
   link`, `db push` or `db reset` against it. Check the result over REST with the secret key:

@@ -3,8 +3,8 @@
 // /api/ingest is not covered: the proxy does not run on /api, and the agent signs in with a
 // bearer token instead of a session.
 
-/** Paths anyone may open: signing in, and the link the sign-in email points at. */
-const PUBLIC_PATHS = ['/login', '/auth']
+/** Paths anyone may open: only signing in. */
+const PUBLIC_PATHS = ['/login']
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
@@ -18,9 +18,6 @@ export function authRedirect(pathname: string, search: string, signedIn: boolean
   if (signedIn && pathname === '/login') return '/'
   return null
 }
-
-/** The cookie that carries `next` from the login form to /auth/callback. */
-export const NEXT_COOKIE = 'wfs_next'
 
 /** Only same-site paths, so `next` can't be turned into an open redirect. */
 export function safeNext(value: string | null | undefined): string {

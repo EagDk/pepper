@@ -27,8 +27,9 @@ Uploading the same file twice stores nothing new, and an older file never overwr
 
 1. **Database** (needs Docker): `cd web && npm install && npm run db:start`, then copy the keys
    from `npm run db:status` into `web/.env.local` (see `web/.env.example`).
-2. **Website:** `npm run dev` in `web/`, sign in at http://localhost:3000 (the email arrives in
-   Mailpit at http://localhost:54924), and create a sync token.
+2. **Website:** `npm run dev` in `web/`, sign in at http://localhost:3000 with email and
+   password, and create a sync token. Against the local stack, add the user first in Studio
+   (http://localhost:54923, Authentication → Add user): there is no sign-up.
 3. **Addon:** `./scripts/link-addon.ps1`, then start the game or `/reload`. `/pepper` shows what
    it has saved.
 4. **Agent:** in `sync-agent/`, `npm install && npm run build`, copy `.env.example` to `.env`, fill

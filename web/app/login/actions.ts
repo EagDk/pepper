@@ -1,55 +1,39 @@
 'use server'
 
-import { cookies, headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
-import { NEXT_COOKIE, safeNext } from '@/lib/auth-paths'
+import { safeNext } from '@/lib/auth-paths'
 import { createClient } from '@/lib/supabase/server'
 
-export type MagicLinkState =
-  | { status: 'idle' }
-  | { status: 'sent'; email: string }
-  | { status: 'error'; message: string }
+// Email and password: the same account as the Apex Console, whose Supabase project this app
+// shares. signInWithPassword never creates a user, and that matters there: any account on
+// that project can read the console's data.
 
-const emailSchema = z.email().max(254)
+export type SignInState = { error?: string; email?: string }
 
-/** Auth error codes meaning "no such user, and none was created". */
-const NO_ACCOUNT = new Set(['otp_disabled', 'signup_disabled', 'user_not_found'])
+const credentialsSchema = z.object({
+  email: z.email().max(254),
+  password: z.string().min(1).max(1024),
+})
 
-/** Where the emailed link should land: this site's /auth/callback. */
-async function callbackUrl() {
-  const origin = (await headers()).get('origin') ?? process.env.NEXT_PUBLIC_SITE_URL
-  return new URL('/auth/callback', origin ?? 'http://localhost:3000').toString()
-}
+export async function signIn(_previous: SignInState, formData: FormData): Promise<SignInState> {
+  const email = String(formData.get('email') ?? '').trim()
+  const credentials = credentialsSchema.safeParse({ email, password: String(formData.get('password') ?? '') })
+  if (!credentials.success) return { error: 'Enter your email and password.', email }
 
-export async function sendMagicLink(
-  _previous: MagicLinkState,
-  formData: FormData,
-): Promise<MagicLinkState> {
-  const email = emailSchema.safeParse(String(formData.get('email') ?? '').trim())
-  if (!email.success) {
-    return { status: 'error', message: 'That does not look like an email address.' }
-  }
-
-  // Never create a user. This app shares the Apex Console's Supabase project, where any
-  // signed-in user can read the console's data: only existing accounts may sign in here.
   const supabase = await createClient()
-  const { error } = await supabase.auth.signInWithOtp({
-    email: email.data,
-    options: { emailRedirectTo: await callbackUrl(), shouldCreateUser: false },
-  })
-  // An address without an account gets the same answer as one with, so the form does not
-  // tell anyone which accounts exist. Nothing is sent to it.
-  if (error && !NO_ACCOUNT.has(error.code ?? '')) {
-    return { status: 'error', message: error.message }
+  const { error } = await supabase.auth.signInWithPassword(credentials.data)
+  if (error) {
+    // One answer for a wrong password and an unknown address, so the form does not tell
+    // anyone which accounts exist.
+    const message =
+      error.code === 'over_request_rate_limit' || error.status === 429
+        ? 'Too many attempts. Wait a few minutes and try again.'
+        : 'Wrong email or password.'
+    return { error: message, email }
   }
 
-  // Where to go once signed in. Not in the link itself: Supabase only redirects to exact,
-  // allow-listed URLs. The link must be opened in this browser anyway (PKCE).
-  const next = safeNext(String(formData.get('next') ?? ''))
-  const jar = await cookies()
-  if (next === '/') jar.delete(NEXT_COOKIE)
-  else jar.set(NEXT_COOKIE, next, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 })
-
-  return { status: 'sent', email: email.data }
+  // Back to the page the proxy sent us here from. Outside any try: redirect() throws.
+  redirect(safeNext(String(formData.get('next') ?? '')))
 }

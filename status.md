@@ -37,7 +37,10 @@ next is applying the two migrations there by hand, then the first live sign-in a
   yet. Sign-in now never creates a user (that project lets any account read the console's
   data), checked against the project: an unknown address gets `otp_disabled` and nothing is
   sent. Root `CLAUDE.md` has a *Cloud Supabase* section on how migrations go in there.
-- Web gate: 54 tests, typecheck, lint, build pass (run from `D:\`, see `web/CLAUDE.md`).
+- **Sign-in is now email + password**, the same account as the Apex Console: no email, no
+  redirect URLs, and it can never create a user. `/auth/callback` and the `next` cookie are
+  gone; `/login` is the only public page. The local stack has sign-ups off too.
+- Web gate: typecheck, lint, tests, build pass (run from `D:\`, see `web/CLAUDE.md`).
 
 ## Earlier (2026-12-03, third session)
 
@@ -90,8 +93,6 @@ next is applying the two migrations there by hand, then the first live sign-in a
 - The pages have not run against a live database: the migrations are not applied anywhere yet.
   The SQL is tested in PGlite; PostgREST behaviour (upsert, views, paging) is not.
   `types/database.types.ts` is still hand-written.
-- The magic link needs this site's `/auth/callback` in the console project's redirect URLs; the
-  console itself signs in with a password, so it may not be there.
 - The Wowhead base URL (`web/lib/wowhead.ts`, Classic) is unverified for Forever's items, and
   some of them have ids above 200000 (e.g. 226804, 249428) that may be Forever's own.
 

@@ -7,7 +7,7 @@ Components, and its bundled docs win over memory.
 
 ## Scope
 
-The website: magic-link sign-in, sync tokens, characters (role, gear and enchants, bags, bank,
+The website: email + password sign-in (the Apex Console's account), sync tokens, characters (role, gear and enchants, bags, bank,
 mail), the stockpile with restock targets per spec, the guild roster, the raid planner, and
 `POST /api/ingest`. Every page needs a signed-in user.
 
@@ -39,7 +39,7 @@ app/stockpile/              restock targets per spec (upsert / delete) and what 
 app/guild/                  the roster, read-only
 app/raids/                  raid planner: raids (times in UTC, shown in 3 zones), raiders,
                             who goes in what role and group; actions.ts holds all its writes
-app/login/                  magic link (signInWithOtp) → app/auth/callback/route.ts
+app/login/                  email + password (signInWithPassword), then back to `next`
 app/tokens/                 create (shown once) / revoke ingest tokens, server actions
 app/api/ingest/route.ts     the agent's endpoint: bearer token → user → zod → wfs_ingest()
 lib/auth-paths.ts           which paths are public (/login, /auth), the redirect, safeNext
@@ -57,15 +57,15 @@ types/database.types.ts     hand-written to match the migration until gen:types 
 ## Rules
 
 - Auth gates use `getUser()` from `lib/dal.ts`, never `getSession()`. Two layers: the proxy
-  redirects signed-out visitors to `/login?next=…` (only `/login` and `/auth/*` are public;
+  redirects signed-out visitors to `/login?next=…` (only `/login` is public;
   `/api` is outside the proxy), and every page calls `requireUser()` itself. Server actions
   check `getUser()` themselves: they are public endpoints.
-- Sign-in never creates a user (`shouldCreateUser: false`), and an unknown address gets the
-  same "link sent" answer as a known one. The Supabase project is the Apex Console's, where any
-  account can read the console's data (root `CLAUDE.md`, *Cloud Supabase*).
-- `next` travels from the login form to `/auth/callback` in a short-lived cookie, not in the
-  emailed link: Supabase only redirects to exact allow-listed URLs. `safeNext()` keeps it
-  on-site.
+- Sign-in is email + password and nothing else: no sign-up, no email links, no OAuth.
+  `signInWithPassword` never creates a user, which matters because the Supabase project is the
+  Apex Console's, where any account can read the console's data (root `CLAUDE.md`, *Cloud
+  Supabase*). A wrong password and an unknown address get the same answer.
+- `next` (the page the proxy came from) rides in a hidden form field; `safeNext()` keeps the
+  redirect on-site.
 - With Cache Components, anything reading cookies, `params` or `searchParams` sits inside
   `<Suspense>`: pages pass the promise down to the component that awaits it.
 - The service-role client is for `/api/ingest` only, and only after the token resolves to a
