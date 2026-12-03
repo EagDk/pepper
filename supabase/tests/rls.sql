@@ -23,6 +23,19 @@ do $$ begin
   end if;
 end $$;
 
+-- user_id always comes from auth.uid(). RLS would refuse another user's id anyway; the grant
+-- is checked on its own so neither layer quietly depends on the other.
+do $$
+declare t text;
+begin
+  foreach t in array array['wfs_ingest_tokens', 'wfs_restock_targets', 'wfs_raiders', 'wfs_raids', 'wfs_raid_slots'] loop
+    if has_column_privilege('authenticated', 'public.' || t, 'user_id', 'INSERT')
+       or has_column_privilege('authenticated', 'public.' || t, 'user_id', 'UPDATE') then
+      raise exception 'grants: authenticated users must not set user_id on %', t;
+    end if;
+  end loop;
+end $$;
+
 -- What /api/ingest does once the token resolves: store a payload as the service role.
 set local role service_role;
 
@@ -193,10 +206,90 @@ do $$ begin
   end if;
 end $$;
 
+-- ── Raid planner: A plans a raid ─────────────────────────────────────────────
+-- (Still user A.)
+insert into public.wfs_raiders (name, class, region, experience, role)
+values ('Alice Moon', 'DRUID', 'EU', 'veteran', 'ranged'), ('Mira Dawn', 'PRIEST', 'US', 'learning', 'healer');
+insert into public.wfs_raids (instance, title, starts_at, size)
+values ('mc', 'Tuesday MC', '2026-12-08 19:00+00', 40);
+insert into public.wfs_raid_slots (raid_id, raider_id, role, group_no)
+select r.id, p.id, p.role, 1 from public.wfs_raids r, public.wfs_raiders p where r.title = 'Tuesday MC';
+update public.wfs_raid_slots set status = 'tentative'
+where raider_id = (select id from public.wfs_raiders where name = 'Mira Dawn');
+select set_config('test.a_raider', (select id::text from public.wfs_raiders where name = 'Alice Moon'), true);
+select set_config('test.a_raid', (select id::text from public.wfs_raids where title = 'Tuesday MC'), true);
+
+do $$ begin
+  if (select count(*) from public.wfs_raid_slots) <> 2 then
+    raise exception 'planner: user A should have 2 raiders in their raid';
+  end if;
+  begin
+    update public.wfs_raiders set name = 'Renamed' where name = 'Alice Moon';
+    raise exception 'grants: a raider''s name must not be updatable (it is the roster match)';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- ── Raid planner: B sees none of it, and cannot borrow A's raider ────────────
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}', true);
+insert into public.wfs_raids (instance, title, starts_at, size) values ('zg', 'B raid', '2026-12-09 19:00+00', 20);
+insert into public.wfs_raiders (name) values ('Bob Stone');
+
+do $$ begin
+  if (select count(*) from public.wfs_raiders) <> 1 or exists (select 1 from public.wfs_raid_slots)
+     or (select count(*) from public.wfs_raids) <> 1 then
+    raise exception 'RLS: user B can see user A''s raid planner';
+  end if;
+  -- Even knowing the ids: A's raider in B's raid, or B's slot in A's raid.
+  begin
+    insert into public.wfs_raid_slots (raid_id, raider_id)
+    select id, current_setting('test.a_raider')::uuid from public.wfs_raids where title = 'B raid';
+    raise exception 'planner: user B put user A''s raider in their raid';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.wfs_raid_slots (raid_id, raider_id)
+    select current_setting('test.a_raid')::uuid, id from public.wfs_raiders where name = 'Bob Stone';
+    raise exception 'planner: user B added their raider to user A''s raid';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.wfs_raids (user_id, instance, starts_at, size)
+    values ('00000000-0000-0000-0000-00000000000a', 'mc', now(), 40);
+    raise exception 'grants: a raid''s user_id must not be settable';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- B's delete of A's raid matches no row.
+delete from public.wfs_raids where id = current_setting('test.a_raid')::uuid;
+
+-- ── Raid planner: A deletes the raid, and its slots go with it ───────────────
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
+do $$ begin
+  if not exists (select 1 from public.wfs_raids where title = 'Tuesday MC') then
+    raise exception 'RLS: user B deleted user A''s raid';
+  end if;
+end $$;
+delete from public.wfs_raids where title = 'Tuesday MC';
+do $$ begin
+  if exists (select 1 from public.wfs_raid_slots) then
+    raise exception 'cascade: deleting a raid should delete its slots';
+  end if;
+  if (select count(*) from public.wfs_raiders) <> 2 then
+    raise exception 'cascade: deleting a raid must keep the raiders';
+  end if;
+end $$;
+
 -- ── Anonymous: nothing at all ────────────────────────────────────────────────
 reset role;
 set local role anon;
 do $$ begin
+  begin
+    perform 1 from public.wfs_raids limit 1;
+    raise exception 'grants: anon must not read raids';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform 1 from public.wfs_characters limit 1;
     raise exception 'grants: anon must not read characters';

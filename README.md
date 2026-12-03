@@ -2,8 +2,9 @@
 
 Your WoW: Forever characters on a website. **Pepper**, a small addon, saves what your characters
 wear, carry, bank and have in the mail, and your guild's roster. A sync agent on your PC uploads
-it. The website shows it, counts your stockpile against what you want on hand for each spec, and
-flags gear without an enchant.
+it. The website shows it, counts your stockpile against what you want on hand for each spec,
+flags gear without an enchant, and plans raids: who goes, in what role and group, with times
+for both European and US raiders. Everything on the site needs you to sign in.
 
 ```
 Pepper (addon) ──SavedVariables──▶ sync agent (your PC) ──POST /api/ingest──▶ Next.js on AWS ──▶ Supabase

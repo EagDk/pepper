@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { redirect } from 'next/navigation'
 import { cache } from 'react'
 
 import { createClient } from '@/lib/supabase/server'
@@ -14,3 +15,14 @@ export const getUser = cache(async () => {
   } = await supabase.auth.getUser()
   return user
 })
+
+/**
+ * The signed-in user, or a redirect to /login. Every page uses this: the proxy already
+ * redirects signed-out visitors, and this is the check that holds if the proxy is skipped.
+ * Server actions use getUser() and return an error instead.
+ */
+export async function requireUser() {
+  const user = await getUser()
+  if (!user) redirect('/login')
+  return user
+}

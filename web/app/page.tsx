@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { RoleSelect } from '@/app/characters/role-select'
-import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Table,
@@ -12,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getUser } from '@/lib/dal'
+import { requireUser } from '@/lib/dal'
 import { formatDateTime, formatMoney, formatToken } from '@/lib/format'
 import { readInfo } from '@/lib/ingest/schema'
 import { createClient } from '@/lib/supabase/server'
@@ -39,8 +38,7 @@ const asRole = (value: string): CharacterRole =>
   (CHARACTER_ROLES as readonly string[]).includes(value) ? (value as CharacterRole) : 'other'
 
 async function Characters() {
-  const user = await getUser()
-  if (!user) return <SignInPrompt what="your characters" />
+  await requireUser()
 
   const supabase = await createClient()
   const [characters, sections] = await Promise.all([

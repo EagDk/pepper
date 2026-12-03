@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getUser } from '@/lib/dal'
+import { requireUser } from '@/lib/dal'
 import { formatDateTime } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -37,17 +36,7 @@ export default function TokensPage() {
 }
 
 async function Tokens() {
-  const user = await getUser()
-  if (!user) {
-    return (
-      <p>
-        <Link href="/login" className="underline underline-offset-4">
-          Sign in
-        </Link>{' '}
-        to manage your sync tokens.
-      </p>
-    )
-  }
+  await requireUser()
 
   const supabase = await createClient()
   const { data: tokens, error } = await supabase

@@ -364,6 +364,120 @@ export type Database = {
         }
         Relationships: []
       }
+      wfs_raiders: {
+        Row: {
+          class: string | null
+          created_at: string
+          experience: string | null
+          id: string
+          name: string
+          note: string | null
+          region: string | null
+          role: string | null
+          user_id: string
+        }
+        Insert: {
+          class?: string | null
+          created_at?: string
+          experience?: string | null
+          id?: string
+          name: string
+          note?: string | null
+          region?: string | null
+          role?: string | null
+          user_id?: string
+        }
+        Update: {
+          class?: string | null
+          created_at?: string
+          experience?: string | null
+          id?: string
+          name?: string
+          note?: string | null
+          region?: string | null
+          role?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      wfs_raids: {
+        Row: {
+          created_at: string
+          id: string
+          instance: string
+          note: string | null
+          size: number
+          starts_at: string
+          title: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          instance: string
+          note?: string | null
+          size: number
+          starts_at: string
+          title?: string | null
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          instance?: string
+          note?: string | null
+          size?: number
+          starts_at?: string
+          title?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      wfs_raid_slots: {
+        Row: {
+          group_no: number | null
+          note: string | null
+          raid_id: string
+          raider_id: string
+          role: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          group_no?: number | null
+          note?: string | null
+          raid_id: string
+          raider_id: string
+          role?: string | null
+          status?: string
+          user_id?: string
+        }
+        Update: {
+          group_no?: number | null
+          note?: string | null
+          raid_id?: string
+          raider_id?: string
+          role?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wfs_raid_slots_raid_id_user_id_fkey'
+            columns: ['raid_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'wfs_raids'
+            referencedColumns: ['id', 'user_id']
+          },
+          {
+            foreignKeyName: 'wfs_raid_slots_raider_id_user_id_fkey'
+            columns: ['raider_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'wfs_raiders'
+            referencedColumns: ['id', 'user_id']
+          },
+        ]
+      }
     }
     Views: {
       wfs_stockpile: {

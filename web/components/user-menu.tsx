@@ -8,6 +8,7 @@ const LINKS = [
   { href: '/', label: 'Characters' },
   { href: '/stockpile', label: 'Stockpile' },
   { href: '/guild', label: 'Guild' },
+  { href: '/raids', label: 'Raids' },
   { href: '/tokens', label: 'Sync tokens' },
 ] as const
 

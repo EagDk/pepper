@@ -1,6 +1,5 @@
 import { Suspense } from 'react'
 
-import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -12,7 +11,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { fetchAll } from '@/lib/data'
-import { getUser } from '@/lib/dal'
+import { requireUser } from '@/lib/dal'
 import { formatDateTime, formatHoursAgo, formatToken } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 import type { Row } from '@/types/database.types'
@@ -38,8 +37,7 @@ export default function GuildPage() {
 type Member = Row<'wfs_guild_members'>
 
 async function Rosters() {
-  const user = await getUser()
-  if (!user) return <SignInPrompt what="your guild" />
+  await requireUser()
 
   const supabase = await createClient()
   const [rosters, members, characters] = await Promise.all([

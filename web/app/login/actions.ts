@@ -1,8 +1,9 @@
 'use server'
 
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
 
+import { NEXT_COOKIE, safeNext } from '@/lib/auth-paths'
 import { createClient } from '@/lib/supabase/server'
 
 export type MagicLinkState =
@@ -35,5 +36,13 @@ export async function sendMagicLink(
   if (error) {
     return { status: 'error', message: error.message }
   }
+
+  // Where to go once signed in. Not in the link itself: Supabase only redirects to exact,
+  // allow-listed URLs. The link must be opened in this browser anyway (PKCE).
+  const next = safeNext(String(formData.get('next') ?? ''))
+  const jar = await cookies()
+  if (next === '/') jar.delete(NEXT_COOKIE)
+  else jar.set(NEXT_COOKIE, next, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 })
+
   return { status: 'sent', email: email.data }
 }

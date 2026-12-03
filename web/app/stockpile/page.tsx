@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 
 import { ItemLink } from '@/components/item-link'
-import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -14,7 +13,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { fetchAll, itemInfos, type ItemInfo } from '@/lib/data'
-import { getUser } from '@/lib/dal'
+import { requireUser } from '@/lib/dal'
 import { formatCount } from '@/lib/format'
 import { itemRef } from '@/lib/item-ref'
 import { restockPlan, VIEWS, type Stock, type Target, type View } from '@/lib/restock'
@@ -65,8 +64,7 @@ const isSupply = (info?: ItemInfo) =>
   !info || info.classId == null || info.classId === ITEM_CLASS.consumable || info.classId === ITEM_CLASS.tradeGoods
 
 async function Stockpile({ view, showAll }: { view: View; showAll: boolean }) {
-  const user = await getUser()
-  if (!user) return <SignInPrompt what="your stockpile" />
+  await requireUser()
 
   const supabase = await createClient()
   const [stockRows, targetRows, roles] = await Promise.all([

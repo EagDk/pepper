@@ -10,15 +10,35 @@ Last Updated: 2026-12-03 (Europe/Copenhagen)
 Bridges WoW: Forever `SavedVariables` to a website. **Pepper** (the addon) saves characters,
 gear and enchants, bags, bank, mail and the guild roster (read-only); a local sync agent uploads
 it; a Next.js app on AWS stores it in Supabase behind RLS and shows characters, a stockpile with
-restock targets per spec (Moonkin / Tank), an enchant check, and the roster.
+restock targets per spec (Moonkin / Tank), an enchant check, the roster, and a raid planner.
+Every page needs sign-in.
 
 **Current phase:** 🟡 INITIALIZING
-**Current focus:** contract v1 is built and tested offline, the SQL included (PGlite). Next: the
-in-game probe, then a live run against a local Supabase, then the raid planner.
+**Current focus:** everything is built and tested offline, the SQL included (PGlite). Next: the
+in-game probe, then a live run against a local Supabase.
 
 ---
 
-## Recent changes (2026-12-03, second session)
+## Recent changes (2026-12-03, third session)
+
+- **Sign-in required everywhere.** The proxy sends signed-out visitors to `/login` and remembers
+  the page (through a cookie, since Supabase only redirects to exact URLs); every page checks
+  again with `requireUser()`. Checked on a production build: every page answers 307 to
+  `/login?next=…`, `/login` and the callback stay open, `/api/ingest` still answers 401 itself.
+- **Raid planner** (owner-only): one guild on a US server, EU and US raiders.
+  - Raiders: added from the guild roster (level 60 and up by default) or by hand, tagged
+    EU / US, veteran / experienced / learning / alt, with a usual role (tank, healer, melee,
+    ranged) and a note. Shown with level and last online from the roster.
+  - Raids: Molten Core … Naxxramas, 10/20/40, a start time entered in Copenhagen, US East or
+    US West, stored in UTC and shown in all three.
+  - Per raid: confirmed / tentative / bench / absent, role, group (five each, enforced when
+    assigning), and counts by role, region and experience.
+  - New migration `20261203120000_wfs_raid_planner.sql`: owner-only RLS, column grants, and
+    composite foreign keys so nobody can put another user's raider in their raid. `rls.sql`
+    covers it; three planner mutants and three earlier ones all fail the suite.
+  - Web: 54 tests; typecheck, lint, build pass.
+
+## Earlier (2026-12-03, second session)
 
 - **On GitHub:** github.com/EagDk/pepper (`main`).
 - **Addon renamed to Pepper** (`addon/Pepper`, `PepperDB`, `/pepper`); the game's AddOns junction
@@ -66,9 +86,8 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
 
 - [ ] In game: `/pepper probe` with the bank and a mailbox open, `/reload`, read `PepperDB.probe`
 - [ ] `npm run db:start`, `npm run test:db`, `npm run gen:types`; sign in locally and sync a real character
-- [ ] Raid planner: multiple raids, EU and US raiders, experience tags (veteran / experienced /
-      learning / alt), roles and groups. Waits on: one guild across time zones or one per region,
-      and whether raiders see it
+- [ ] Raid planner, later: a read-only view for raiders (no officer notes), and the server's own
+      clock from Pepper so raid times can show "server time"
 - [ ] Create a Supabase project for it (its own), apply the migration, set auth redirect URLs
 - [ ] Create the Amplify app on `amplify.yml` (appRoot `web`), set the four env vars
 - [ ] Run the agent at Windows login (Task Scheduler or a tray app)
@@ -79,3 +98,4 @@ See `CLAUDE.md` (rules, contract table, guardrails) and each subproject's `CLAUD
 
 - [x] Project scaffolded (2026-12-03)
 - [x] Pepper and contract v1: inventory, enchants, roster, stockpile and restock (2026-12-03)
+- [x] Sign-in required on every page; raid planner (2026-12-03)

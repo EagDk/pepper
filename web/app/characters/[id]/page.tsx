@@ -3,7 +3,6 @@ import { Suspense } from 'react'
 import { z } from 'zod'
 
 import { ItemLink } from '@/components/item-link'
-import { SignInPrompt } from '@/components/sign-in-prompt'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -15,7 +14,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { fetchAll, itemInfos, type ItemInfo } from '@/lib/data'
-import { getUser } from '@/lib/dal'
+import { requireUser } from '@/lib/dal'
 import { formatDateTime, formatMoney, formatToken } from '@/lib/format'
 import { readInfo, type Location } from '@/lib/ingest/schema'
 import { createClient } from '@/lib/supabase/server'
@@ -47,8 +46,7 @@ interface ItemRow {
 }
 
 async function CharacterDetail({ id }: { id: string }) {
-  const user = await getUser()
-  if (!user) return <SignInPrompt what="this character" />
+  await requireUser()
 
   const notFound = <p className="text-muted-foreground">There is no such character on your account.</p>
   if (!z.uuid().safeParse(id).success) return notFound

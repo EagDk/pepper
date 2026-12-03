@@ -6,7 +6,8 @@ Solo monorepo bridging WoW ("WoW Forever") `SavedVariables` data to a Next.js Ap
 
 The addon is **Pepper**. It saves characters, gear and enchants, bags, bank, mail and the guild
 roster. The website turns that into a stockpile with restock targets per spec (Moonkin / Tank),
-an enchant check, and the guild roster; a raid planner comes next.
+an enchant check, the guild roster, and a raid planner for one guild on a US server with EU and
+US raiders. Every page needs sign-in; the planner is for the owner only.
 
 ## Repo Layout
 - `addon/` — WoW Lua addon source (linked into WoW `Interface/AddOns/`).

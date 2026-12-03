@@ -8,7 +8,8 @@ Components, and its bundled docs win over memory.
 ## Scope
 
 The website: magic-link sign-in, sync tokens, characters (role, gear and enchants, bags, bank,
-mail), the stockpile with restock targets per spec, the guild roster, and `POST /api/ingest`.
+mail), the stockpile with restock targets per spec, the guild roster, the raid planner, and
+`POST /api/ingest`. Every page needs a signed-in user.
 
 ## Commands
 
@@ -28,18 +29,23 @@ npm run test:db                         # supabase/tests/rls.sql against the loc
 ## Layout
 
 ```
-proxy.ts                    session refresh on every non-API request (Next 16's middleware)
+proxy.ts                    session refresh + sign-in redirect on every non-API request
 app/page.tsx                characters: role (Main / Bank alt / Other), level, gold, last saved
 app/characters/[id]/        one character: gear with the enchant check, bags, bank, mail
 app/characters/actions.ts   setCharacterRole (the only column a user may update)
 app/stockpile/              restock targets per spec (upsert / delete) and what is on hand
 app/guild/                  the roster, read-only
+app/raids/                  raid planner: raids (times in UTC, shown in 3 zones), raiders,
+                            who goes in what role and group; actions.ts holds all its writes
 app/login/                  magic link (signInWithOtp) → app/auth/callback/route.ts
 app/tokens/                 create (shown once) / revoke ingest tokens, server actions
 app/api/ingest/route.ts     the agent's endpoint: bearer token → user → zod → wfs_ingest()
-lib/dal.ts                  getUser(): the one auth check, React-cached per request
+lib/auth-paths.ts           which paths are public (/login, /auth), the redirect, safeNext
+lib/dal.ts                  getUser() (React-cached per request); requireUser() for pages
 lib/data.ts                 fetchAll (past PostgREST's 1000-row cap), itemInfos
 lib/restock.ts              the restock arithmetic (pure, tested)
+lib/raids.ts                the planner's vocabulary, composition, time zones (pure, tested)
+components/auto-select.tsx  a select that saves through a server action as it changes
 lib/wow.ts, lib/wowhead.ts  game knowledge (slots, enchantable, colours); the Wowhead base URL
 lib/supabase/               client / server / proxy / service (service-role: ingest only)
 lib/ingest/                 the contract (zod), tokens, and tests: contract, database (PGlite)
@@ -48,8 +54,13 @@ types/database.types.ts     hand-written to match the migration until gen:types 
 
 ## Rules
 
-- Auth gates use `getUser()` from `lib/dal.ts`, never `getSession()`. Server actions check it
-  themselves: they are public endpoints.
+- Auth gates use `getUser()` from `lib/dal.ts`, never `getSession()`. Two layers: the proxy
+  redirects signed-out visitors to `/login?next=…` (only `/login` and `/auth/*` are public;
+  `/api` is outside the proxy), and every page calls `requireUser()` itself. Server actions
+  check `getUser()` themselves: they are public endpoints.
+- `next` travels from the login form to `/auth/callback` in a short-lived cookie, not in the
+  emailed link: Supabase only redirects to exact allow-listed URLs. `safeNext()` keeps it
+  on-site.
 - With Cache Components, anything reading cookies, `params` or `searchParams` sits inside
   `<Suspense>`: pages pass the promise down to the component that awaits it.
 - The service-role client is for `/api/ingest` only, and only after the token resolves to a
@@ -57,8 +68,14 @@ types/database.types.ts     hand-written to match the migration until gen:types 
 - Game data is written only by `wfs_ingest()`. Users may read it, set a character's role, and
   delete a character or roster; the migration's column grants hold that line and `rls.sql`
   checks it.
-- Planning data (character roles, restock targets, later the raid planner) is web-only: the
-  addon and the agent never write it, and `wfs_ingest()` never touches it.
+- Planning data (character roles, restock targets, the raid planner) is web-only: the addon
+  and the agent never write it, and `wfs_ingest()` never touches it.
+- The planner is owner-only. If raiders ever get a read-only view, it must not show officer
+  notes or anything from `wfs_guild_members` beyond name, level and last online.
+- Raid times are stored in UTC. Forms read the time in a chosen zone (`zonedToUtc`); pages
+  show `TIME_ZONES` (Copenhagen, US East, US West). Never format a raid time without a zone.
+- Render code must not read the clock (`react-hooks/purity`): use `requestTime()` from
+  `lib/raids.ts` after the session read.
 - PostgREST returns at most 1000 rows a request: list reads that can grow use `fetchAll`.
 - Item links go through `lib/wowhead.ts`. Its base URL is unverified for Forever.
 - A new server-side env var must be added to `next.config.ts` `env` too (Amplify).
