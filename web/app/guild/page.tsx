@@ -83,7 +83,7 @@ async function Rosters() {
     supabase.from('wfs_characters').select('guid, name'),
     supabase.from('wfs_muster_guilds').select('id, guild, captured_at, member_count'),
     fetchAll<MusterRow>((from, to) =>
-      supabase.from('wfs_muster_members').select('*').order('muster_id').order('name').range(from, to),
+      supabase.from('wfs_muster_members').select('*').order('muster_id').order('member_key').range(from, to),
     ),
     // Every item name the player's client has seen: cheaper than looking up each piece of gear.
     fetchAll<ItemRow>((from, to) =>
@@ -120,10 +120,12 @@ async function Rosters() {
         const officerNotes = list.some((m) => m.officer_note)
         const seenBy = roster.captured_by ? nameOf.get(roster.captured_by) : undefined
 
-        // Guild-Muster profiles for this guild, matched to the roster by name.
+        // Guild-Muster profiles for this guild, matched to the roster as Guild-Muster matches
+        // them: by its key, the roster name in lower case. Not by the profile's name, which on
+        // Forever can be the first word alone.
         const muster = (musterGuilds.data ?? []).find((g) => g.guild === roster.guild)
         const profiles = new Map(
-          musterMembers.data.filter((p) => p.muster_id === muster?.id).map((p) => [memberKey(p.name), toProfile(p)]),
+          musterMembers.data.filter((p) => p.muster_id === muster?.id).map((p) => [p.member_key, toProfile(p)]),
         )
         const rows: RosterMember[] = list.map((m) => ({
           position: m.position,

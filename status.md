@@ -38,7 +38,29 @@ upload is stored. Next: sign in, mark the main and bank alt, set restock targets
   schema; 106 at level 60, 6 raid ready, 21 attuned to Onyxia (9 confirmed).
   **Live:** the migration is on apex-forge (with the owner's go-ahead), `rls.sql` passes there
   and leaves no users behind, and `sync:once` stored the 400 profiles (again: 1 unchanged).
-  367 of them match a name on Pepper's roster; 6 are level 60, raid ready and Onyxia-attuned.
+  Matched by name, 368 of them found their row on Pepper's roster; Guild-Muster itself finds
+  383 (next item). 6 are level 60, raid ready and Onyxia-attuned.
+- **Guild-Muster profiles are now matched the way Guild-Muster matches them.** An independent
+  check of the real file against what apex-forge stored (Guild-Muster's own rules, not the
+  agent's code; 400 profiles, 12 fields) found two differences. (1) The page matched profiles
+  to the roster by the profile's `name`, which on Forever can be the first word alone (15
+  profiles: "Bibos" for "Bibos Hairycoos"), so 368 members found their profile where
+  Guild-Muster finds 383; two members sharing a first word could not both be stored. (2) "Can
+  also play" was dropped when it repeated the main role (4 profiles). Now the agent sends
+  Guild-Muster's `key` (the roster name in lower case) as each profile's identity, the
+  database stores and keys profiles by it (`member_key`, migration
+  `20261203170000_wfs_muster_member_key`, which clears the stored profiles: the next upload
+  brings them back from the file), and the page matches on it. Flex is stored as saved; the
+  page leaves it out where it repeats the role. Offline on the real file: 400 of 400 profiles
+  sent and accepted, 383 roster members matched. Everything else matched: class, level, role,
+  ready, main and alt, attunements and which are confirmed, professions, gear, gear time.
+  Roles left empty (298 of 400) are empty in the file too: those members never picked one, and
+  Guild-Muster's own list shows them blank. Its editor shows "Ranged" until a role is picked,
+  but saves nothing.
+  **Live:** the migration is on apex-forge (with the owner's go-ahead), `rls.sql` passes there,
+  and `sync:once` brought the 400 profiles back. The independent check then found 0
+  differences in all 13 fields (name included) and 383 roster members matched, Guild-Muster's
+  own count.
 - **The agent no longer crashes on exit** on Windows: `process.exit()` while fetch's sockets
   were closing tripped a libuv assertion (exit 0xC0000409) after a successful sync. It now
   sets `process.exitCode` and lets Node finish.

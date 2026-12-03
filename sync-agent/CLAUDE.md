@@ -54,3 +54,7 @@ test/           vitest; fixtures/addon-output.lua is written by addon/tests/run.
 - `GuildMuster.lua` is someone else's addon's file: read it, never write it. Take only
   `_saved` and `guild[*].profiles`; the account link (`acct`) is used to pick mains and never
   sent. A real copy holds other players' data: never commit one, not even trimmed.
+- A profile's identity is its key in `profiles` (Guild-Muster's `key`, the roster name in lower
+  case), sent as `key`. Its `name` is for showing only: on Forever it can be the first word
+  alone. Send what Guild-Muster saved (role and flex as picked, even when they repeat); the
+  website decides what to show.

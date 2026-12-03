@@ -70,7 +70,7 @@ select public.wfs_ingest('00000000-0000-0000-0000-00000000000b', $json${
 -- Guild-Muster profiles for A.
 select public.wfs_ingest_muster('00000000-0000-0000-0000-00000000000a', $json$[{
   "guild": "DGG", "capturedAt": 1796281805,
-  "members": [{ "name": "Mira Dawn", "ready": true, "main": true, "role": "healer",
+  "members": [{ "key": "mira dawn", "name": "Mira Dawn", "ready": true, "main": true, "role": "healer",
                 "attuned": ["onyxia"], "verified": ["onyxia"], "professions": [], "gear": [] }]
 }]$json$::jsonb);
 

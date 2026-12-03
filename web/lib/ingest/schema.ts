@@ -128,6 +128,12 @@ const distinct = <T>(items: T[]) => new Set(items).size === items.length
 
 const musterMember = z
   .object({
+    /**
+     * Guild-Muster's key for the profile: the member's name as the roster has it, in lower
+     * case. The identity, as in Guild-Muster. `name` is for showing only: on Forever it can be
+     * the first word alone, so two members can share it.
+     */
+    key: text(64),
     name: text(64),
     class: text(32).optional(),
     level: z.number().int().min(1).max(200).optional(),
@@ -162,7 +168,7 @@ export const musterSchema = z.object({
   members: z
     .array(musterMember)
     .max(MAX_MUSTER_MEMBERS)
-    .refine((members) => distinct(members.map((m) => m.name)), 'one profile per name'),
+    .refine((members) => distinct(members.map((m) => m.key)), 'one profile per key'),
 })
 
 const itemInfo = z.object({

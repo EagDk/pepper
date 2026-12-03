@@ -112,13 +112,18 @@ function guildMuster(guild: string, profilesValue: LuaObject, capturedAt: number
     .filter((entry): entry is [string, LuaObject] => isObject(entry[1]))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   const mains = mainsByAccount(profiles)
-  const nameOf = new Map(profiles.map(([key, p]) => [key, text(p.name, 64)]))
+  // Guild-Muster shows a profile by its name, else its key (UI/Members.lua).
+  const nameOf = new Map(profiles.map(([key, p]) => [key, text(p.name, 64) ?? text(key, 64)]))
 
   const members: MusterMember[] = []
   let dropped = 0
   for (const [key, p] of profiles) {
+    // The key is the identity, as in Guild-Muster: the roster's two-part name in lower case.
+    // `name` is no identity: on Forever it can be just the first word, so two members can
+    // share one.
+    const memberKey = text(key, 64)
     const name = nameOf.get(key)
-    if (!name || members.some((m) => m.name === name)) {
+    if (!memberKey || memberKey !== key || !name) {
       dropped++
       continue
     }
@@ -127,15 +132,15 @@ function guildMuster(guild: string, profilesValue: LuaObject, capturedAt: number
     const confirmed = attunementIds(p.attv)
     // What the game confirmed counts as ticked too, as Guild-Muster shows it.
     const attuned = [...new Set([...confirmed, ...attunementIds(p.att)])].slice(0, LIMITS.attunements)
-    const mainRole = role(p.role)
-    const flex = role(p.flex)
     members.push(
       compact({
+        key,
         name,
         class: text(p.class, 32),
         level: int(p.level, 1, 200),
-        role: mainRole,
-        flex: flex !== mainRole ? flex : undefined,
+        // Both as saved, even when "can also play" repeats the main role.
+        role: role(p.role),
+        flex: role(p.flex),
         ready: p.ready === true,
         main: acct ? mainKey === key : p.main === true,
         mainName: mainKey && mainKey !== key ? nameOf.get(mainKey) : undefined,
@@ -151,8 +156,8 @@ function guildMuster(guild: string, profilesValue: LuaObject, capturedAt: number
     dropped += members.length - LIMITS.musterMembers
     members.length = LIMITS.musterMembers
   }
-  if (dropped > 0) warnings.push(`Guild-Muster ${guild}: skipped ${dropped} profile(s) without a name, or repeated`)
-  return { guild, capturedAt, members: members.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }
+  if (dropped > 0) warnings.push(`Guild-Muster ${guild}: skipped ${dropped} profile(s) with an unusable key`)
+  return { guild, capturedAt, members }
 }
 
 /** Every guild's shared profiles in a parsed GuildMuster.lua. Bad entries are skipped with a warning. */

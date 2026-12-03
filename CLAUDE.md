@@ -91,8 +91,11 @@ Four places describe the same data. Change them together:
 
 Guild-Muster profiles take the same road with their own reader and function:
 `sync-agent/src/muster.ts` (reads `GuildMuster.lua`, one request per guild, in `musters`) →
-the same zod schema → `wfs_ingest_muster()` (`…_wfs_guild_muster.sql`). Its capture time is
-Guild-Muster's `_saved`; a newer save replaces a guild's profiles as a whole. The reply always
+the same zod schema → `wfs_ingest_muster()` (`…_wfs_guild_muster.sql`, keyed by
+`…_wfs_muster_member_key.sql`). Its capture time is Guild-Muster's `_saved`; a newer save
+replaces a guild's profiles as a whole. A profile's identity is Guild-Muster's `key` (the roster
+name in lower case, `member_key` in the table), never its `name`: on Forever the name can be the
+first word alone, and two members can share it. The reply always
 counts `musters`, so an agent can tell an older website that drops them.
 
 - Characters are keyed by the player **GUID**: Forever's realm names are empty. `world` is the
@@ -130,8 +133,8 @@ and database password are in `forge/.forge/profile.env`; `web/.env.local` is cop
   secret key (`PGRST205` means a table is missing), and run `supabase/tests/rls.sql` there: it
   rolls itself back.
 - Applied there so far: `20261203100000_wfs_init`, `20261203120000_wfs_raid_planner`,
-  `20261203140000_wfs_guild_muster` (all 2026-12-03). Add each new one to this line when it
-  goes in.
+  `20261203140000_wfs_guild_muster`, `20261203170000_wfs_muster_member_key` (all 2026-12-03).
+  Add each new one to this line when it goes in.
 - Everything here is prefixed `wfs_` and touches nothing else: no default privileges, schema
   grants or extensions. Keep it that way; other apps live in the same schema.
 - A free-plan project pauses after about a week without activity; then its host stops

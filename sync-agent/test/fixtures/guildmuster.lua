@@ -1,7 +1,8 @@
 
 -- A made-up GuildMuster.lua in the layout Guild-Muster 0.31.79 saves (no real players). It
 -- holds what the agent must read (guild profiles, _saved) and what it must leave alone
--- (blacklist, officer data, the hub export, settings).
+-- (blacklist, officer data, the hub export, settings). The two "Bibo" profiles are Forever's
+-- short names: `name` is the first word only, the key is the roster's full name.
 RevenantDB = {
 ["_saved"] = 1796281805,
 ["acct"] = "ACC-0000-0001",
@@ -93,6 +94,26 @@ RevenantDB = {
 ["no name"] = {
 ["key"] = "no name",
 ["class"] = "MAGE",
+},
+["bibo hairyfoot"] = {
+["key"] = "bibo hairyfoot",
+["name"] = "Bibo",
+["class"] = "DRUID",
+["level"] = 60,
+["role"] = "ranged",
+["flex"] = "tank",
+["ready"] = true,
+["main"] = true,
+["att"] = "onyxia",
+["attv"] = "",
+["profs"] = "Leatherworking:300:300",
+["gear"] = "",
+},
+["bibo stonehand"] = {
+["key"] = "bibo stonehand",
+["name"] = "Bibo",
+["class"] = "WARRIOR",
+["level"] = 42,
 },
 },
 },

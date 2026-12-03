@@ -192,7 +192,10 @@ export function RosterTable({
                         ) : (
                           ''
                         )}
-                        {p?.flex ? <span className="text-muted-foreground"> · {ROLE_LABELS[p.flex]}</span> : null}
+                        {/* "Can also play", unless it repeats the main role (Guild-Muster saves both as picked). */}
+                        {p?.flex && p.flex !== p.role ? (
+                          <span className="text-muted-foreground"> · {ROLE_LABELS[p.flex]}</span>
+                        ) : null}
                       </TableCell>
                       <TableCell>{p?.ready ? <Badge variant="secondary">Ready</Badge> : null}</TableCell>
                       <TableCell>{p ? <Attunements profile={p} /> : null}</TableCell>

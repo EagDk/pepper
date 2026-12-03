@@ -253,9 +253,10 @@ describe('wfs_ingest', () => {
 describe('wfs_ingest_muster', () => {
   const members = (userId: string) =>
     rows<Record<string, unknown>>(
-      `select m.name, m.role, m.flex, m.ready, m.is_main, m.main_name, m.attuned, m.verified, m.professions, m.gear, m.gear_at
+      `select m.member_key, m.name, m.role, m.flex, m.ready, m.is_main, m.main_name, m.attuned, m.verified, m.professions,
+              m.gear, m.gear_at
        from wfs_muster_members m join wfs_muster_guilds g on g.id = m.muster_id
-       where g.user_id = $1 order by m.name`,
+       where g.user_id = $1 order by m.member_key`,
       [userId],
     )
 
@@ -265,8 +266,18 @@ describe('wfs_ingest_muster', () => {
     expect(await ingestMusters(user, fixtureMusters())).toEqual({ stored: 0, unchanged: 1 })
 
     const stored = await members(user)
-    expect(stored.map((m) => m.name)).toEqual(['Mira Dawnfield', 'Mira Oldmain', 'Mira Twoboxer', 'Toby Flint'])
-    expect(stored[0]).toEqual({
+    expect(stored.map((m) => m.member_key)).toEqual([
+      'bibo hairyfoot',
+      'bibo stonehand',
+      'mira dawnfield',
+      'mira oldmain',
+      'mira twoboxer',
+      'no name',
+      'toby flint',
+    ])
+    const byKey = (key: string) => stored.find((m) => m.member_key === key)
+    expect(byKey('mira dawnfield')).toEqual({
+      member_key: 'mira dawnfield',
       name: 'Mira Dawnfield',
       role: 'healer',
       flex: 'ranged',
@@ -288,7 +299,28 @@ describe('wfs_ingest_muster', () => {
       ],
       gear_at: new Date(1796281000 * 1000),
     })
-    expect(stored[2]).toMatchObject({ name: 'Mira Twoboxer', is_main: false, main_name: 'Mira Dawnfield', attuned: [], verified: [] })
+    expect(byKey('mira twoboxer')).toMatchObject({ name: 'Mira Twoboxer', is_main: false, main_name: 'Mira Dawnfield', attuned: [], verified: [] })
+    // Two members whose saved name is the same first word: both stored, each under its own key.
+    expect(byKey('bibo hairyfoot')).toMatchObject({ name: 'Bibo', role: 'ranged', flex: 'tank', ready: true })
+    expect(byKey('bibo stonehand')).toMatchObject({ name: 'Bibo', role: null })
+    // Flex as saved, even when it repeats the main role.
+    expect(byKey('toby flint')).toMatchObject({ role: 'melee', flex: 'melee' })
+  })
+
+  it('refuses two profiles with one key, in zod and in Postgres', async () => {
+    const twice = fixtureMusters()
+    twice[0]!.members.push({ ...twice[0]!.members[0]! })
+    expect(ingestPayloadSchema.safeParse({ v: 1, characters: [], guilds: [], items: [], musters: twice }).success).toBe(false)
+
+    const user = await newUser()
+    await db.exec('set role service_role')
+    try {
+      await expect(db.query('select public.wfs_ingest_muster($1, $2::jsonb)', [user, JSON.stringify(twice)])).rejects.toThrow(
+        /wfs_muster_members_pkey/,
+      )
+    } finally {
+      await db.exec('reset role')
+    }
   })
 
   it('replaces a guild\'s profiles only with a later save', async () => {
@@ -297,7 +329,9 @@ describe('wfs_ingest_muster', () => {
 
     const newer = fixtureMusters()
     newer[0]!.capturedAt += 60
-    newer[0]!.members = [{ name: 'Only One', ready: true, main: true, attuned: [], verified: [], professions: [], gear: [] }]
+    newer[0]!.members = [
+      { key: 'only one', name: 'Only One', ready: true, main: true, attuned: [], verified: [], professions: [], gear: [] },
+    ]
     expect(await ingestMusters(user, newer)).toEqual({ stored: 1, unchanged: 0 })
     expect(await ingestMusters(user, fixtureMusters())).toEqual({ stored: 0, unchanged: 1 })
     expect((await members(user)).map((m) => m.name)).toEqual(['Only One'])

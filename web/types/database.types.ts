@@ -371,6 +371,7 @@ export type Database = {
           is_main: boolean
           level: number | null
           main_name: string | null
+          member_key: string
           muster_id: string
           name: string
           professions: Json
@@ -388,6 +389,7 @@ export type Database = {
           is_main?: boolean
           level?: number | null
           main_name?: string | null
+          member_key: string
           muster_id: string
           name: string
           professions?: Json
@@ -405,6 +407,7 @@ export type Database = {
           is_main?: boolean
           level?: number | null
           main_name?: string | null
+          member_key?: string
           muster_id?: string
           name?: string
           professions?: Json

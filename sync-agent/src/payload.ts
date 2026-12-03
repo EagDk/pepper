@@ -109,6 +109,9 @@ export interface ItemInfo {
 
 /** One guild member's Guild-Muster profile, as they shared it with the guild. */
 export interface MusterMember {
+  /** Guild-Muster's member key: the roster's two-part name in lower case. The identity. */
+  key: string
+  /** The profile's own name, else the key. Not an identity: it can be just the first word. */
   name: string
   class?: string
   level?: number

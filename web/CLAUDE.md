@@ -80,8 +80,10 @@ types/database.types.ts     hand-written to match the migration until gen:types 
   `wfs_ingest_muster()`. Users may read it, set a character's role, and delete a character,
   roster or Guild-Muster guild; the migrations' grants hold that line and `rls.sql` checks it.
 - The guild page never shows or selects `wfs_guild_members.zone` (where members are).
-- Guild-Muster profiles join the roster by name (`memberKey`: ASCII lower case, as Lua's
-  `string.lower`), not by a foreign key: the two addons save at different times.
+- Guild-Muster profiles join the roster on Guild-Muster's key: `member_key` =
+  `memberKey(roster name)` (ASCII lower case, as Lua's `string.lower`). Never on the profile's
+  `name`, which can be the first word alone; and not by a foreign key, as the two addons save at
+  different times.
 - Planning data (character roles, restock targets, the raid planner) is web-only: the addon
   and the agent never write it, and `wfs_ingest()` never touches it.
 - The planner is owner-only. If raiders ever get a read-only view, it must not show officer

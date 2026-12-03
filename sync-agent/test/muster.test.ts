@@ -19,17 +19,33 @@ function globals(source: Uint8Array | string) {
 describe('extractMuster', () => {
   const { musters, warnings } = extractMuster(globals(fixture))
   const dgg = musters.find((m) => m.guild === 'DGG')!
-  const member = (name: string) => dgg.members.find((m) => m.name === name)
+  const member = (key: string) => dgg.members.find((m) => m.key === key)
 
   it('reads each guild that has profiles, stamped with Guild-Muster\'s save time', () => {
     expect(musters.map((m) => m.guild)).toEqual(['DGG'])
     expect(dgg.capturedAt).toBe(1796281805)
-    expect(dgg.members.map((m) => m.name)).toEqual(['Mira Dawnfield', 'Mira Oldmain', 'Mira Twoboxer', 'Toby Flint'])
-    expect(warnings).toEqual(['Guild-Muster DGG: skipped 1 profile(s) without a name, or repeated'])
+    expect(dgg.members.map((m) => m.key)).toEqual([
+      'bibo hairyfoot',
+      'bibo stonehand',
+      'mira dawnfield',
+      'mira oldmain',
+      'mira twoboxer',
+      'no name',
+      'toby flint',
+    ])
+    expect(warnings).toEqual([])
+  })
+
+  it('keys members by Guild-Muster\'s key, not their name, which can be the first word only', () => {
+    expect(member('bibo hairyfoot')).toMatchObject({ name: 'Bibo', role: 'ranged', flex: 'tank', ready: true, attuned: ['onyxia'] })
+    expect(member('bibo stonehand')).toMatchObject({ name: 'Bibo', class: 'WARRIOR', level: 42 })
+    // No name at all: Guild-Muster shows the key, and so does the payload.
+    expect(member('no name')).toMatchObject({ name: 'no name', class: 'MAGE' })
   })
 
   it('takes a full profile as shared', () => {
-    expect(member('Mira Dawnfield')).toEqual({
+    expect(member('mira dawnfield')).toEqual({
+      key: 'mira dawnfield',
       name: 'Mira Dawnfield',
       class: 'PRIEST',
       level: 60,
@@ -56,10 +72,10 @@ describe('extractMuster', () => {
 
   it('pairs alts with the main Guild-Muster would pick, without sending the account link', () => {
     // Two profiles on one account say "main": the one marked latest wins, as in Guild-Muster.
-    expect(member('Mira Oldmain')).toMatchObject({ main: false, mainName: 'Mira Dawnfield' })
-    expect(member('Mira Twoboxer')).toMatchObject({ main: false, mainName: 'Mira Dawnfield' })
+    expect(member('mira oldmain')).toMatchObject({ main: false, mainName: 'Mira Dawnfield' })
+    expect(member('mira twoboxer')).toMatchObject({ main: false, mainName: 'Mira Dawnfield' })
     // Without an account link, the profile's own flag decides.
-    expect(member('Toby Flint')).toMatchObject({ main: true })
+    expect(member('toby flint')).toMatchObject({ main: true })
     expect(JSON.stringify(musters)).not.toMatch(/acct|a1|ACC-/)
   })
 
@@ -69,10 +85,10 @@ describe('extractMuster', () => {
   })
 
   it('keeps only valid attunements, professions and gear', () => {
-    const toby = member('Toby Flint')!
+    const toby = member('toby flint')!
     expect(toby.attuned).toEqual(['onyxia', 'hyjal'])
     expect(toby.verified).toEqual([])
-    expect(toby.flex).toBeUndefined() // the same as the main role
+    expect(toby.flex).toBe('melee') // as saved, though it repeats the main role
     expect(toby.professions).toEqual([
       { name: 'Leatherworking', skill: 300, max: 300 },
       { name: 'Skinning', skill: 300, max: 300 },
@@ -81,7 +97,7 @@ describe('extractMuster', () => {
       { slot: 7, id: 12345 },
       { slot: 8, id: 2222, ench: -15 },
     ])
-    expect(member('Mira Oldmain')!.gearAt).toBeUndefined()
+    expect(member('mira oldmain')!.gearAt).toBeUndefined()
   })
 
   it('counts a confirmed attunement as ticked', () => {
@@ -108,10 +124,21 @@ describe('extractMuster', () => {
 
   it('ignores guild and profile entries of the wrong shape', () => {
     const g = globals(`RevenantDB = { _saved = 1796281805, guild = {
-      Broken = "x", ListOnly = { profiles = { 1, 2 } }, Fine = { profiles = { ["x y"] = "not a table", ["c d"] = { name = "${'N'.repeat(65)}" } } } } }`)
+      Broken = "x", ListOnly = { profiles = { 1, 2 } }, Fine = { profiles = { ["x y"] = "not a table",
+      ["${'k'.repeat(65)}"] = { name = "Long" }, [" padded "] = { name = "Padded" },
+      ["c d"] = { name = "${'N'.repeat(65)}" } } } } }`)
     const result = extractMuster(g)
-    expect(result.musters).toEqual([{ guild: 'Fine', capturedAt: 1796281805, members: [] }])
-    expect(result.warnings).toEqual(['Guild-Muster Fine: skipped 1 profile(s) without a name, or repeated'])
+    // A name too long for the contract falls back to the key; an unusable key is skipped.
+    expect(result.musters).toEqual([
+      {
+        guild: 'Fine',
+        capturedAt: 1796281805,
+        members: [
+          { key: 'c d', name: 'c d', ready: false, main: false, attuned: [], verified: [], professions: [], gear: [] },
+        ],
+      },
+    ])
+    expect(result.warnings).toEqual(['Guild-Muster Fine: skipped 2 profile(s) with an unusable key'])
   })
 
   it('builds one request per guild', () => {
@@ -143,11 +170,11 @@ describe('Syncer on GuildMuster.lua', () => {
 
   it('uploads the profiles once, then skips the unchanged file', async () => {
     const { syncer, sent, logs } = setup(fixture, [ok({ stored: 1, unchanged: 0 })])
-    expect(await syncer.syncFile('gm', 'muster')).toMatchObject({ kind: 'uploaded', musters: 1, members: 4 })
+    expect(await syncer.syncFile('gm', 'muster')).toMatchObject({ kind: 'uploaded', musters: 1, members: 7 })
     expect(await syncer.syncFile('gm', 'muster')).toEqual({ kind: 'unchanged' })
     expect(sent).toHaveLength(1)
     expect(sent[0]!.musters?.[0]?.guild).toBe('DGG')
-    expect(logs.join('\n')).toMatch(/Guild-Muster: 1 guild\(s\), 4 profile\(s\); 1 newer and stored, 0 unchanged/)
+    expect(logs.join('\n')).toMatch(/Guild-Muster: 1 guild\(s\), 7 profile\(s\); 1 newer and stored, 0 unchanged/)
   })
 
   it('says so when the website does not store Guild-Muster data, and waits for a change', async () => {
@@ -166,7 +193,8 @@ describe('Syncer on GuildMuster.lua', () => {
   })
 
   it('skips a half-written file', async () => {
-    const { syncer, sent } = setup(fixture.subarray(0, 300), [])
+    // Cut in the middle of the profiles, past the header comment.
+    const { syncer, sent } = setup(fixture.subarray(0, fixture.indexOf('["toby flint"]')), [])
     expect((await syncer.syncFile('gm', 'muster')).kind).toBe('unreadable')
     expect(sent).toHaveLength(0)
   })

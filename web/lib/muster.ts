@@ -109,7 +109,11 @@ export function primaryProfessions(professions: Profession[]): Profession[] {
   return professions.filter((p) => PRIMARY_PROFESSIONS.has(p.name))
 }
 
-/** How Guild-Muster keys a member: the name in ASCII lower case, as Lua's string.lower does. */
+/**
+ * Guild-Muster's key for a roster name (R.Key): the name in ASCII lower case, as Lua's
+ * string.lower does. Profiles are stored under that key (`member_key`), so a roster row finds
+ * its profile with it.
+ */
 export function memberKey(name: string): string {
   return name.replace(/[A-Z]/g, (c) => c.toLowerCase())
 }
