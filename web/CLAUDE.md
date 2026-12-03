@@ -85,3 +85,6 @@ types/database.types.ts     hand-written to match the migration until gen:types 
 - Item links go through `lib/wowhead.ts`. Its base URL is unverified for Forever.
 - A new server-side env var must be added to `next.config.ts` `env` too (Amplify).
 - Tailwind only; shadcn/ui (base-nova, Base UI primitives) in `components/ui`; `@/*` alias.
+- Always dark (`<html class="dark">`): WoW's class and item colours are made for it. Fonts come
+  from `next/font` as `--font-geist-sans/-mono`; the `@theme` in `globals.css` must point at
+  those, never at itself (`--font-sans: var(--font-sans)` silently falls back to serif).
