@@ -164,7 +164,7 @@ export interface RosterFilters {
   ready: boolean
   /** Attuned to all of these. */
   attuned: string[]
-  /** Count only attunements the game confirmed. */
+  /** Count only attunements the game verified ("Verified only"). */
   verifiedOnly: boolean
   /** Plays this role, as main role or "can also play". */
   role: MusterRole | null

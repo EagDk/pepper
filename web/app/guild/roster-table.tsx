@@ -96,11 +96,7 @@ export function RosterTable({
                 }
               />
             ))}
-            <Check
-              label="Confirmed by the game only"
-              checked={filters.verifiedOnly}
-              onChange={(verifiedOnly) => update({ verifiedOnly })}
-            />
+            <Check label="Verified only" checked={filters.verifiedOnly} onChange={(verifiedOnly) => update({ verifiedOnly })} />
             <label className="flex items-center gap-2">
               <span className="text-muted-foreground">Plays</span>
               <select
@@ -128,6 +124,20 @@ export function RosterTable({
           {filtered ? `${shown.length} of ${members.length}` : `${members.length} members`}
         </span>
       </div>
+
+      {hasMuster ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          Attunements, as Guild-Muster shows them:
+          <Badge variant="secondary">Onyxia ✓</Badge> verified: the member&rsquo;s own Guild-Muster
+          found the attunement quest done or the key in their bags or bank ·
+          <Badge variant="outline" className="text-muted-foreground">
+            Onyxia
+          </Badge>
+          self-reported: ticked by the member, not checked. Guild-Muster can only check Onyxia so
+          far: Hyjal Summit and Barrow Deeps are always self-reported, and so are role and raid
+          ready.
+        </p>
+      ) : null}
 
       <Table>
         <TableHeader>
@@ -170,7 +180,18 @@ export function RosterTable({
                   {hasMuster ? (
                     <>
                       <TableCell>
-                        {p?.role ? ROLE_LABELS[p.role] : p ? <span className="text-muted-foreground">not set</span> : ''}
+                        {p?.role ? (
+                          ROLE_LABELS[p.role]
+                        ) : p ? (
+                          <span
+                            className="text-muted-foreground"
+                            title="No main role picked in Guild-Muster. Its own editor shows Ranged until one is picked, but saves nothing."
+                          >
+                            no role set
+                          </span>
+                        ) : (
+                          ''
+                        )}
                         {p?.flex ? <span className="text-muted-foreground"> · {ROLE_LABELS[p.flex]}</span> : null}
                       </TableCell>
                       <TableCell>{p?.ready ? <Badge variant="secondary">Ready</Badge> : null}</TableCell>
@@ -245,7 +266,7 @@ function Attunements({ profile }: { profile: MusterProfile }) {
     <div className="flex flex-wrap gap-1">
       {sortAttunements(profile.attuned).map((id) =>
         profile.verified.includes(id) ? (
-          <Badge key={id} variant="secondary" title={`${attunementName(id)}: confirmed by the game`}>
+          <Badge key={id} variant="secondary" title={`${attunementName(id)}: verified by the game`}>
             {attunementShort(id)} ✓
           </Badge>
         ) : (
