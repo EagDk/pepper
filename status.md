@@ -22,6 +22,13 @@ upload is stored. Next: sign in, mark the main and bank alt, set restock targets
 
 ## Recent changes (2026-12-03, fourth session)
 
+- **The roster page no longer shows where members are** (the owner's request), and no longer
+  reads the zone column. Pepper still saves zones and the database still holds them.
+- **Guild-Muster, looked at (nothing built yet):** its account-wide `GuildMuster.lua` holds
+  `RevenantDB.hubExport.<guild>`, the snapshot it writes at every logout for a guild web hub,
+  with officer-only data left out by design: members (raid role, main/alt, professions),
+  1,488 recipes and who knows them, guildmates' auction listings, raid signups (none yet).
+  Member keys are the lower-cased two-part name, so they join onto Pepper's roster.
 - **Live on apex-forge.** Restored by the owner (Postgres 17.6, eu-west-1). Both migrations
   applied over the session pooler, one transaction each; `rls.sql` passes against the real
   Supabase and rolls back; the API sees all 13 `wfs_` objects and refuses the anonymous key.
@@ -42,7 +49,7 @@ upload is stored. Next: sign in, mark the main and bank alt, set restock targets
 - **Supabase: apex-forge** (`jctx…`), the shared project for public apps. First the Apex
   Console's project was tried; its tables let any signed-in account read the console's private
   data, and its GitHub integration has applied nothing since 17 Oct, so the owner moved this app
-  to apex-forge. It is paused (host does not resolve) until restored in the dashboard.
+  to apex-forge, which the owner restored the same day.
   `web/.env.local` comes from `forge/.forge/profile.env`; `sync-agent/.env` is filled too.
 - **Sign-in is now email + password** (`signInWithPassword`, never creates a user): no email,
   no redirect URLs. `/auth/callback` and the `next` cookie are gone; `/login` is the only public
