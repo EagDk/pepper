@@ -129,8 +129,9 @@ and database password are in `forge/.forge/profile.env`; `web/.env.local` is cop
   transaction per migration. Never `db reset` against it. Check the result over REST with the
   secret key (`PGRST205` means a table is missing), and run `supabase/tests/rls.sql` there: it
   rolls itself back.
-- Applied there so far: `20261203100000_wfs_init`, `20261203120000_wfs_raid_planner`
-  (2026-12-03). Add each new one to this line when it goes in.
+- Applied there so far: `20261203100000_wfs_init`, `20261203120000_wfs_raid_planner`,
+  `20261203140000_wfs_guild_muster` (all 2026-12-03). Add each new one to this line when it
+  goes in.
 - Everything here is prefixed `wfs_` and touches nothing else: no default privileges, schema
   grants or extensions. Keep it that way; other apps live in the same schema.
 - A free-plan project pauses after about a week without activity; then its host stops

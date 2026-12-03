@@ -36,6 +36,12 @@ upload is stored. Next: sign in, mark the main and bank alt, set restock targets
   role, mains only; the filters sit in the URL. A row opens to the member's gear and enchants.
   The real file: 400 profiles, 280 KB in one request, accepted unchanged by the server's
   schema; 106 at level 60, 6 raid ready, 21 attuned to Onyxia (9 confirmed).
+  **Live:** the migration is on apex-forge (with the owner's go-ahead), `rls.sql` passes there
+  and leaves no users behind, and `sync:once` stored the 400 profiles (again: 1 unchanged).
+  367 of them match a name on Pepper's roster; 6 are level 60, raid ready and Onyxia-attuned.
+- **The agent no longer crashes on exit** on Windows: `process.exit()` while fetch's sockets
+  were closing tripped a libuv assertion (exit 0xC0000409) after a successful sync. It now
+  sets `process.exitCode` and lets Node finish.
   Also looked at and left alone: the hub export's 1,488 recipes and who knows them, and the
   guild's auction listings (both could feed the stockpile later).
 - **Live on apex-forge.** Restored by the owner (Postgres 17.6, eu-west-1). Both migrations

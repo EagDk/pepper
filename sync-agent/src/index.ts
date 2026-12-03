@@ -139,10 +139,15 @@ async function main(): Promise<number> {
   return 0
 }
 
+// Set the exit code and let Node finish on its own. process.exit() while fetch's keep-alive
+// sockets are still closing trips a libuv assertion on Windows (Node 24: "Assertion failed:
+// !(handle->flags & UV_HANDLE_CLOSING)", exit code 0xC0000409) after the work is done.
 main().then(
-  (code) => process.exit(code),
+  (code) => {
+    process.exitCode = code
+  },
   (error: unknown) => {
     console.error(error)
-    process.exit(1)
+    process.exitCode = 1
   },
 )
