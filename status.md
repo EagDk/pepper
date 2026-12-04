@@ -1,6 +1,6 @@
 # Project status: Wow Forever Sync
 
-Last Updated: 2026-12-03 (Europe/Copenhagen)
+Last Updated: 2026-12-04 (Europe/Copenhagen)
 
 > The long-form account of this project. The dashboard's view of it lives in the Apex Console
 > (`projects` row `wow-forever-sync`), changed there or with `PATCH /api/roadmap/projects/wow-forever-sync`.
@@ -19,6 +19,23 @@ schema and database cleanly, and now live: apex-forge has the tables and the fir
 upload is stored. Next: sign in, mark the main and bank alt, set restock targets, plan a raid.
 
 ---
+
+## Recent changes (2026-12-04)
+
+- **Stockpile in two columns, consumables first.** On wide screens Restock and On hand sit side
+  by side (the site's frame went from 1024 to 1280 px for it). On hand shows consumables only by
+  default, grouped flasks, elixirs, potions, oils and stones, food and drink, scrolls, bandages,
+  other; a chip per kind with its count, plus trade goods and everything (`?show=`). The kind
+  comes from the game's item class and subclass; where Forever files an item under "Other" the
+  name decides (its Bloodkelp Elixir of Dodging is "Other"), and sharpening stones, weightstones
+  and wizard or mana oils filed as trade goods count as oils and stones. Bags, bank and mail
+  moved into the total's tooltip to fit the half width.
+- **Crafting cost: no data for it yet.** No addon file holds reagents: Guild-Muster's hub export
+  lists the guild's 1,488 recipes by category (Flasks, Elixirs, Weapon Oils…) and who crafts
+  them, without reagents; ProfessionMaster keeps recipe names and links only. The owner's
+  characters have no alchemy, enchanting or blacksmithing, so Pepper cannot read those recipes
+  from their own windows. Prices exist only as the guild's 293 auction listings in the hub
+  export. Waiting on the owner's choice of sources.
 
 ## Recent changes (2026-12-03, fourth session)
 

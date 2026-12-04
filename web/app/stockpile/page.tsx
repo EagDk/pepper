@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Suspense } from 'react'
+import { Fragment, Suspense } from 'react'
 
 import { ItemLink } from '@/components/item-link'
 import { Badge } from '@/components/ui/badge'
@@ -12,6 +12,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import {
+  CONSUMABLE_KIND_LABELS,
+  CONSUMABLE_KINDS,
+  consumableKind,
+  ON_HAND_FILTER_LABELS,
+  ON_HAND_FILTERS,
+  onHandMatches,
+  readOnHandFilter,
+  type OnHandFilter,
+} from '@/lib/consumables'
 import { fetchAll, itemInfos, type ItemInfo } from '@/lib/data'
 import { requireUser } from '@/lib/dal'
 import { formatCount } from '@/lib/format'
@@ -37,10 +47,7 @@ export default function StockpilePage({ searchParams }: PageProps<'/stockpile'>)
       {/* The filters come from the URL, so this part renders per request. */}
       <Suspense fallback={<p className="text-muted-foreground">Loading the stockpile…</p>}>
         {searchParams.then((params) => (
-          <Stockpile
-            view={VIEWS.find((v) => v === params.spec) ?? 'all'}
-            showAll={params.show === 'all'}
-          />
+          <Stockpile view={VIEWS.find((v) => v === params.spec) ?? 'all'} show={readOnHandFilter(params.show)} />
         ))}
       </Suspense>
     </div>
@@ -49,10 +56,10 @@ export default function StockpilePage({ searchParams }: PageProps<'/stockpile'>)
 
 type StockRow = ViewRow<'wfs_stockpile'>
 
-const href = (view: View, showAll: boolean) => {
+const href = (view: View, show: OnHandFilter) => {
   const query = new URLSearchParams()
   if (view !== 'all') query.set('spec', view)
-  if (showAll) query.set('show', 'all')
+  if (show !== 'consumables') query.set('show', show)
   const text = query.toString()
   return text ? `/stockpile?${text}` : '/stockpile'
 }
@@ -63,7 +70,7 @@ const VIEW_LABELS: Record<View, string> = { all: 'All specs', moonkin: 'Moonkin'
 const isSupply = (info?: ItemInfo) =>
   !info || info.classId == null || info.classId === ITEM_CLASS.consumable || info.classId === ITEM_CLASS.tradeGoods
 
-async function Stockpile({ view, showAll }: { view: View; showAll: boolean }) {
+async function Stockpile({ view, show }: { view: View; show: OnHandFilter }) {
   await requireUser()
 
   const supabase = await createClient()
@@ -110,9 +117,19 @@ async function Stockpile({ view, showAll }: { view: View; showAll: boolean }) {
     .map((id) => itemRef(nameOf(id), id))
     .sort((a, b) => a.localeCompare(b))
 
-  const listed = [...stock.values()]
-    .filter((s) => showAll || isSupply(infos.get(s.row.item_id!)))
-    .sort((a, b) => nameOf(a.row.item_id!).localeCompare(nameOf(b.row.item_id!)))
+  const byName = [...stock.values()].sort((a, b) => nameOf(a.row.item_id!).localeCompare(nameOf(b.row.item_id!)))
+  const counts = Object.fromEntries(
+    ON_HAND_FILTERS.map((f) => [f, byName.filter((s) => onHandMatches(f, infos.get(s.row.item_id!))).length]),
+  ) as Record<OnHandFilter, number>
+  const listed = byName.filter((s) => onHandMatches(show, infos.get(s.row.item_id!)))
+  // All consumables: grouped by kind, flasks first. One kind, trade goods or everything: by name.
+  const groups =
+    show === 'consumables'
+      ? CONSUMABLE_KINDS.map((kind) => ({
+          label: CONSUMABLE_KIND_LABELS[kind],
+          rows: listed.filter((s) => consumableKind(infos.get(s.row.item_id!)) === kind),
+        })).filter((g) => g.rows.length > 0)
+      : [{ label: null, rows: listed }]
 
   return (
     <div className="space-y-6">
@@ -126,139 +143,162 @@ async function Stockpile({ view, showAll }: { view: View; showAll: boolean }) {
         </p>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Restock</CardTitle>
-          <CardDescription>
-            {plan.length === 0
-              ? 'No targets yet for this view. Add one below.'
-              : shortCount === 0
-                ? `Everything is stocked for ${VIEW_LABELS[view].toLowerCase()}.`
-                : `${shortCount} item${shortCount === 1 ? ' is' : 's are'} short for ${VIEW_LABELS[view].toLowerCase()}.`}{' '}
-            &ldquo;Both&rdquo; targets count for either spec.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <nav className="flex flex-wrap gap-2 text-sm" aria-label="Spec">
-            {VIEWS.map((v) => (
-              <Link
-                key={v}
-                href={href(v, showAll)}
-                aria-current={v === view ? 'page' : undefined}
-                className={`rounded-md border px-2.5 py-1 ${v === view ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
-              >
-                {VIEW_LABELS[v]}
-              </Link>
-            ))}
-          </nav>
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Restock</CardTitle>
+            <CardDescription>
+              {plan.length === 0
+                ? 'No targets yet for this view. Add one below.'
+                : shortCount === 0
+                  ? `Everything is stocked for ${VIEW_LABELS[view].toLowerCase()}.`
+                  : `${shortCount} item${shortCount === 1 ? ' is' : 's are'} short for ${VIEW_LABELS[view].toLowerCase()}.`}{' '}
+              &ldquo;Both&rdquo; targets count for either spec.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <nav className="flex flex-wrap gap-2 text-sm" aria-label="Spec">
+              {VIEWS.map((v) => (
+                <Link
+                  key={v}
+                  href={href(v, show)}
+                  aria-current={v === view ? 'page' : undefined}
+                  className={`rounded-md border px-2.5 py-1 ${v === view ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+                >
+                  {VIEW_LABELS[v]}
+                </Link>
+              ))}
+            </nav>
 
-          {plan.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Targets</TableHead>
-                  <TableHead className="text-right">Need</TableHead>
-                  <TableHead className="text-right">On main</TableHead>
-                  <TableHead className="text-right">On bank alt</TableHead>
-                  <TableHead className="text-right">Elsewhere</TableHead>
-                  <TableHead className="text-right">Short</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {plan.map((row) => (
-                  <TableRow key={row.itemId}>
-                    <TableCell>
-                      <ItemLink id={row.itemId} info={infos.get(row.itemId)} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1.5">
-                        {row.targets.map((t) => (
-                          <form key={t.id} action={deleteTarget} className="inline-flex">
-                            <input type="hidden" name="id" value={t.id} />
-                            <Badge variant="outline" title={t.note ?? undefined}>
-                              {SPEC_LABELS[t.spec]} {t.target}
-                              <button
-                                type="submit"
-                                className="ml-1 text-muted-foreground hover:text-destructive"
-                                aria-label={`Remove the ${SPEC_LABELS[t.spec]} target for ${nameOf(row.itemId)}`}
-                              >
-                                ×
-                              </button>
-                            </Badge>
-                          </form>
-                        ))}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{row.need}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.stock.onMain)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.stock.onBankAlt)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.stock.onOthers)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {row.short > 0 ? (
-                        <span className="font-semibold text-destructive">{row.short}</span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
+            {plan.length > 0 ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Item</TableHead>
+                    <TableHead>Targets</TableHead>
+                    <TableHead className="text-right">Need</TableHead>
+                    <TableHead className="text-right">Main</TableHead>
+                    <TableHead className="text-right">Bank alt</TableHead>
+                    <TableHead className="text-right">Elsewhere</TableHead>
+                    <TableHead className="text-right">Short</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+                </TableHeader>
+                <TableBody>
+                  {plan.map((row) => (
+                    <TableRow key={row.itemId}>
+                      <TableCell>
+                        <ItemLink id={row.itemId} info={infos.get(row.itemId)} />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1.5">
+                          {row.targets.map((t) => (
+                            <form key={t.id} action={deleteTarget} className="inline-flex">
+                              <input type="hidden" name="id" value={t.id} />
+                              <Badge variant="outline" title={t.note ?? undefined}>
+                                {SPEC_LABELS[t.spec]} {t.target}
+                                <button
+                                  type="submit"
+                                  className="ml-1 text-muted-foreground hover:text-destructive"
+                                  aria-label={`Remove the ${SPEC_LABELS[t.spec]} target for ${nameOf(row.itemId)}`}
+                                >
+                                  ×
+                                </button>
+                              </Badge>
+                            </form>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{row.need}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCount(row.stock.onMain)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCount(row.stock.onBankAlt)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCount(row.stock.onOthers)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.short > 0 ? (
+                          <span className="font-semibold text-destructive">{row.short}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : null}
 
-          <TargetForm items={suggestions} />
-        </CardContent>
-      </Card>
+            <TargetForm items={suggestions} />
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>On hand</CardTitle>
-          <CardDescription>
-            {showAll ? 'Everything' : 'Consumables and trade goods'} across your characters, not
-            counting what they wear.{' '}
-            <Link href={href(view, !showAll)} className="underline underline-offset-4">
-              {showAll ? 'Show consumables and trade goods only' : 'Show everything'}
-            </Link>
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {listed.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing here yet.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead className="text-right">Main</TableHead>
-                  <TableHead className="text-right">Bank alt</TableHead>
-                  <TableHead className="text-right">Others</TableHead>
-                  <TableHead className="text-right">Bags</TableHead>
-                  <TableHead className="text-right">Bank</TableHead>
-                  <TableHead className="text-right">Mail</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {listed.map(({ row }) => (
-                  <TableRow key={row.item_id}>
-                    <TableCell>
-                      <ItemLink id={row.item_id!} info={infos.get(row.item_id!)} />
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.on_main)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.on_bank_alt)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.on_others)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.in_bags)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.in_bank)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCount(row.in_mail)}</TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">{formatCount(row.total)}</TableCell>
+        <Card>
+          <CardHeader>
+            <CardTitle>On hand</CardTitle>
+            <CardDescription>
+              {show === 'other' ? CONSUMABLE_KIND_LABELS.other : ON_HAND_FILTER_LABELS[show]} across your characters, not
+              counting what they wear. Hover a total for bags, bank and mail.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <nav className="flex flex-wrap gap-1.5 text-sm" aria-label="Show">
+              {ON_HAND_FILTERS.map((f) => (
+                <Link
+                  key={f}
+                  href={href(view, f)}
+                  aria-current={f === show ? 'page' : undefined}
+                  className={`rounded-md border px-2 py-0.5 ${
+                    f === show ? 'bg-primary text-primary-foreground' : counts[f] === 0 ? 'text-muted-foreground hover:bg-muted' : 'hover:bg-muted'
+                  }`}
+                >
+                  {ON_HAND_FILTER_LABELS[f]} <span className="tabular-nums opacity-70">{counts[f]}</span>
+                </Link>
+              ))}
+            </nav>
+            {listed.length === 0 ? (
+              <p className="text-sm text-muted-foreground">None on hand.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Item</TableHead>
+                    <TableHead className="text-right">Main</TableHead>
+                    <TableHead className="text-right">Bank alt</TableHead>
+                    <TableHead className="text-right">Others</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                  {groups.map((group) => (
+                    <Fragment key={group.label ?? 'all'}>
+                      {group.label ? (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={5} className="pt-4 text-xs font-medium text-muted-foreground uppercase">
+                            {group.label}
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                      {group.rows.map(({ row }) => (
+                        <TableRow key={row.item_id}>
+                          <TableCell>
+                            <ItemLink id={row.item_id!} info={infos.get(row.item_id!)} />
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCount(row.on_main)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCount(row.on_bank_alt)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCount(row.on_others)}</TableCell>
+                          <TableCell
+                            className="text-right font-medium tabular-nums"
+                            title={`Bags ${formatCount(row.in_bags)} · bank ${formatCount(row.in_bank)} · mail ${formatCount(row.in_mail)}`}
+                          >
+                            {formatCount(row.total)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </Fragment>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }

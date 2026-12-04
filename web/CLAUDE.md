@@ -35,7 +35,8 @@ proxy.ts                    session refresh + sign-in redirect on every non-API 
 app/page.tsx                characters: role (Main / Bank alt / Other), level, gold, last saved
 app/characters/[id]/        one character: gear with the enchant check, bags, bank, mail
 app/characters/actions.ts   setCharacterRole (the only column a user may update)
-app/stockpile/              restock targets per spec (upsert / delete) and what is on hand
+app/stockpile/              restock targets per spec (upsert / delete) and, beside them, what is
+                            on hand: consumables by kind by default (`?show=` filters)
 app/guild/                  the roster, read-only, with Guild-Muster's profiles; roster-table.tsx
                             filters in the browser (level 60, raid ready, attunements, role,
                             mains), the filters in the URL
@@ -49,6 +50,8 @@ lib/auth-paths.ts           which paths are public (/login, /auth), the redirect
 lib/dal.ts                  getUser() (React-cached per request); requireUser() for pages
 lib/data.ts                 fetchAll (past PostgREST's 1000-row cap), itemInfos
 lib/restock.ts              the restock arithmetic (pure, tested)
+lib/consumables.ts          what kind of consumable an item is (flask, elixir, potion, oil…) from
+                            the game's item class and subclass, the name as fallback (pure, tested)
 lib/raids.ts                the planner's vocabulary, composition, time zones (pure, tested)
 lib/muster.ts               Guild-Muster's vocabulary (attunements, roles), the roster filters
                             and their URL form, the enchant count (pure, tested; runs in the
