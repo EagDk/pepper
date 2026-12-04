@@ -121,6 +121,31 @@ C_Item = { GetItemInfo = function(id)
     return "Item " .. id, link(id), 1, 60, 0, "Consumable", "Potion", 20, "", 0, 0, 0, 1
 end }
 
+-- Recipes: retail's C_TradeSkillUI, answering for two made-up recipes only. Everything else is
+-- nil, one id raises (as some clients do for a spell that is no recipe) and one has a secret
+-- output: the probe must survive both.
+local SCHEMATICS = {
+    [17635] = { name = "Test Flask", outputItemID = 13510, quantityMin = 1, quantityMax = 1,
+        reagentSlotSchematics = {
+            { reagents = { { itemID = 8846 } }, quantityRequired = 30, reagentType = 1 },
+            { reagents = { { itemID = 8925 } }, quantityRequired = 1, reagentType = 1 },
+        } },
+    [1249959] = { name = "Test Tea", outputItemID = 249867, quantityMin = 2, quantityMax = 2, reagentSlotSchematics = {} },
+    [1250000] = { name = "Secret", outputItemID = SECRET },
+}
+C_TradeSkillUI = {
+    GetRecipeSchematic = function(id)
+        if id == 12345 then error("not a recipe") end
+        return SCHEMATICS[id]
+    end,
+    GetRecipeInfo = function(id)
+        local r = SCHEMATICS[id]
+        return r and { name = r.name, learned = id == 1249959 } or nil
+    end,
+}
+local clockMs = 0
+function debugprofilestop() clockMs = clockMs + 0.001 return clockMs end
+
 -- mail: { { money, cod, { {id, count}, ... } }, ... }
 ATTACHMENTS_MAX_RECEIVE = 16
 function GetInboxNumItems() return #s.mail, #s.mail end
@@ -459,6 +484,40 @@ def slash_command_and_probe():
     assert results["slot 5 tooltip enchant"] == '"+4 All Stats"'
     assert results["GetGuildRosterInfo(1) types"].count(",") == 16
     assert not any(v.startswith("error") for k, v in results.items() if k != "GetRealmID"), results
+    # Recipes: a schematic is described with its product and reagents; the sweeps count them.
+    assert results["has C_TradeSkillUI.GetRecipeSchematic"] == "true"
+    assert results["recipe 17635 schematic"] == '"name=Test Flask out=13510 x1-1 reagents=8846x30/t1,8925x1/t1"', results["recipe 17635 schematic"]
+    assert results["recipe 17635 info"] == '"name=Test Flask learned=false"'
+    assert results["recipe 1249959 info"] == '"name=Test Tea learned=true"'
+    assert results["recipe 25130 schematic"] == '"nil"'
+    assert results["recipe schematic fields"] == "name outputItemID quantityMax quantityMin reagentSlotSchematics"
+    assert results["recipe sweep classic ids"].startswith('"checked 30000 of 30000, 1 schematics, 1 make an item'), results["recipe sweep classic ids"]
+    assert "17635>13510" in results["recipe sweep classic ids"]
+    # The secret output is counted as a schematic, not as an item.
+    assert results["recipe sweep forever ids"].startswith('"checked 35001 of 35001, 2 schematics, 1 make an item'), results["recipe sweep forever ids"]
+    assert results["has C_AuctionHouse.GetBrowseResults"] == "false"
+
+
+@test
+def probe_without_the_recipe_api():
+    lua = new_client()
+    G(lua).C_TradeSkillUI = None
+    login(lua)
+    G(lua).SlashCmdList.PEPPER("probe")
+    results = py(lua, db(lua).probe["results"])
+    assert results["has C_TradeSkillUI.GetRecipeSchematic"] == "false"
+    assert not any(k.startswith("recipe ") for k in results), results
+
+
+@test
+def a_sweep_stops_at_its_time_budget():
+    lua = new_client()
+    # A slow client: every clock read is 600 ms later, and the clock is read every 500 ids.
+    lua.execute("local t = 0; function debugprofilestop() t = t + 600; return t end")
+    login(lua)
+    G(lua).SlashCmdList.PEPPER("probe")
+    sweep = py(lua, db(lua).probe["results"])["recipe sweep classic ids"]
+    assert sweep.startswith('"checked 1000 of 30000'), sweep
 
 
 @test

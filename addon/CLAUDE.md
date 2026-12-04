@@ -17,7 +17,9 @@ Core.lua     the PepperDB layout (comment at the top), identity (GUID, world, ru
              a task runner (debounced, deferred in combat, errors recorded not thrown), /pepper
 Scan.lua     info, equipped (with enchants), bags, bank (while open), mail (while open)
 Guild.lua    the roster, read-only
-Probe.lua    /pepper probe: which client APIs exist, saved into PepperDB.probe
+Probe.lua    /pepper probe: which client APIs exist, saved into PepperDB.probe; also whether
+             C_TradeSkillUI describes recipes nobody on the account knows (samples and a
+             time-boxed spell id sweep, ~2 s), and which auction house calls exist
 ```
 
 ## Commands

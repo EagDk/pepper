@@ -30,6 +30,122 @@ local function Has(path)
     return value ~= nil
 end
 
+-- Recipes, for the website's crafting costs. Can this client describe a recipe nobody on this
+-- account has learned, with no profession window open? A schematic would give the item made,
+-- how many, and the reagents. The samples are Classic spell ids, picked for the recipes they
+-- should be; the names in the answers show what they really are on Forever.
+local RECIPE_SAMPLES = {
+    17635, -- Flask of the Titans (alchemy)
+    17636, -- Flask of Distilled Wisdom
+    17571, -- Elixir of the Mongoose
+    17573, -- Greater Arcane Elixir
+    17580, -- Major Mana Potion
+    25130, -- Brilliant Wizard Oil (enchanting)
+    16641, -- Dense Sharpening Stone (blacksmithing)
+    15935, -- Crispy Bat Wing (cooking)
+    3275, -- Linen Bandage (first aid)
+    1249959, -- Root Tea (cooking, a Forever recipe)
+}
+
+-- Spell id ranges to sweep, to see whether every recipe can be found this way and what it
+-- costs: Classic's ids, and the range Forever's own recipes sit in. Each sweep stops after
+-- its time budget, so the probe pauses the game for about two seconds at most.
+local RECIPE_SWEEPS = {
+    { "classic ids", 1, 30000 },
+    { "forever ids", 1225000, 1260000 },
+}
+local SWEEP_BUDGET_MS = 1000
+
+local function Shown(v)
+    if ns.IsSecret(v) then return "<secret>" end
+    return tostring(v)
+end
+
+local function DescribeSchematic(s)
+    if type(s) ~= "table" then return Shown(s) end
+    local reagents = {}
+    local slots = type(s.reagentSlotSchematics) == "table" and s.reagentSlotSchematics or {}
+    for i, slot in ipairs(slots) do
+        local first = type(slot) == "table" and type(slot.reagents) == "table" and slot.reagents[1]
+        reagents[i] = Shown(type(first) == "table" and first.itemID) .. "x" .. Shown(slot.quantityRequired)
+            .. "/t" .. Shown(slot.reagentType)
+    end
+    return string.format("name=%s out=%s x%s-%s reagents=%s", Shown(s.name), Shown(s.outputItemID),
+        Shown(s.quantityMin), Shown(s.quantityMax), table.concat(reagents, ","))
+end
+
+-- The fields a schematic has, once: Forever's names may differ from retail's.
+local function SchematicKeys(s)
+    local keys = {}
+    for k in pairs(s) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    return table.concat(keys, " ")
+end
+
+local function Sweep(first, last)
+    local schematic = C_TradeSkillUI.GetRecipeSchematic
+    local clock = debugprofilestop or function() return GetTime() * 1000 end
+    local start = clock()
+    local checked, tables, made, sample = 0, 0, 0, {}
+    for id = first, last do
+        local ok, s = pcall(schematic, id, false)
+        checked = checked + 1
+        if ok and type(s) == "table" then
+            tables = tables + 1
+            local out = s.outputItemID
+            if out and not ns.IsSecret(out) then
+                made = made + 1
+                if #sample < 12 then sample[#sample + 1] = id .. ">" .. tostring(out) end
+            end
+        end
+        if checked % 500 == 0 and clock() - start > SWEEP_BUDGET_MS then break end
+    end
+    return string.format("checked %d of %d, %d schematics, %d make an item, %.0f ms; e.g. %s",
+        checked, last - first + 1, tables, made, clock() - start, table.concat(sample, " "))
+end
+
+local function ProbeRecipes(put, try)
+    for _, path in ipairs({ "C_TradeSkillUI.GetRecipeSchematic", "C_TradeSkillUI.GetRecipeInfo",
+        "C_TradeSkillUI.GetAllRecipeIDs", "C_TradeSkillUI.GetRecipeItemLink", "C_TradeSkillUI.GetRecipeOutputItemData",
+        "C_TradeSkillUI.IsTradeSkillReady", "debugprofilestop" }) do
+        put("has " .. path, Has(path))
+    end
+    if not Has("C_TradeSkillUI.GetRecipeSchematic") then return end
+    local TS = C_TradeSkillUI
+    if TS.IsTradeSkillReady then try("trade skill window ready", TS.IsTradeSkillReady) end
+    local keysShown = false
+    for _, id in ipairs(RECIPE_SAMPLES) do
+        try("recipe " .. id .. " schematic", function()
+            local s = TS.GetRecipeSchematic(id, false)
+            if type(s) == "table" and not keysShown then
+                keysShown = true
+                put("recipe schematic fields", SchematicKeys(s))
+            end
+            return DescribeSchematic(s)
+        end)
+        if TS.GetRecipeInfo then
+            try("recipe " .. id .. " info", function()
+                local info = TS.GetRecipeInfo(id)
+                if type(info) ~= "table" then return Shown(info) end
+                return "name=" .. Shown(info.name) .. " learned=" .. Shown(info.learned)
+            end)
+        end
+    end
+    for _, sweep in ipairs(RECIPE_SWEEPS) do
+        try("recipe sweep " .. sweep[1], Sweep, sweep[2], sweep[3])
+    end
+end
+
+-- The auction house, for prices from your own searches: which of retail's calls exist.
+local function ProbeAuctionHouse(put)
+    for _, path in ipairs({ "C_AuctionHouse.GetBrowseResults", "C_AuctionHouse.GetNumItemSearchResults",
+        "C_AuctionHouse.GetItemSearchResultInfo", "C_AuctionHouse.GetNumCommoditySearchResults",
+        "C_AuctionHouse.GetCommoditySearchResultInfo", "C_AuctionHouse.GetItemKeyInfo",
+        "QueryAuctionItems", "GetAuctionItemInfo" }) do
+        put("has " .. path, Has(path))
+    end
+end
+
 function ns.Probe()
     local r = {}
     local function put(key, value) r[key] = tostring(value) end
@@ -125,6 +241,9 @@ function ns.Probe()
             return table.concat(out, ",")
         end)
     end
+
+    ProbeRecipes(put, try)
+    ProbeAuctionHouse(put)
 
     ns.DB().probe = { at = ns.Now(), results = r }
     local count = 0

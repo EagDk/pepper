@@ -35,7 +35,14 @@ upload is stored. Next: sign in, mark the main and bank alt, set restock targets
   them, without reagents; ProfessionMaster keeps recipe names and links only. The owner's
   characters have no alchemy, enchanting or blacksmithing, so Pepper cannot read those recipes
   from their own windows. Prices exist only as the guild's 293 auction listings in the hub
-  export. Waiting on the owner's choice of sources.
+  export. Classic data does not fit: Forever changed many alchemy recipes (its flasks take
+  30 Dreamfoil and 10 Icecap, Mongoose takes Plaguebloom, other vials) and added about 80;
+  Metaforge (datamined) refuses automated reads; wow.gg's list is the only readable Forever one,
+  half of it unverifiable. The owner chose the game as the source: `/pepper probe` now asks
+  whether `C_TradeSkillUI.GetRecipeSchematic` describes unlearned recipes with no profession
+  window open (Alts Forever proves it works for learned ones), and sweeps spell ids to see if
+  every recipe can be found that way. Prices: guild listings and auction house searches, the
+  owner's choice; the probe also lists Forever's auction house calls.
 
 ## Recent changes (2026-12-03, fourth session)
 
